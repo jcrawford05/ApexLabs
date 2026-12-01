@@ -138,7 +138,9 @@ void DrawImportExportScreen(App& app) {
         LoadedRow("Track", app.track.name, track_note);
         ui::Space(8);
         std::string run = "Run #" + std::to_string(app.run.run_id);
-        LoadedRow("Run", run, app.run.sample_data ? "Sample data" : nullptr);
+        const char* run_note = app.run.sample_data ? (app.run.saved ? "Sample data" : "Sample data, not saved")
+                                                   : (app.run.saved ? nullptr : "Not saved");
+        LoadedRow("Run", run, run_note);
     }
     ui::EndCard();
     const float import_h = ImGui::GetItemRectSize().y;
@@ -192,7 +194,9 @@ void DrawImportExportScreen(App& app) {
     {
         ui::Text(Face::PlexSemiBold, 18, app::kText, "Run history");
         ui::Space(4);
-        ui::Text(Face::PlexRegular, 12, app::kMuted, "Sample runs on this track. Compare any of them with the latest run.");
+        ui::Text(Face::PlexRegular, 12, app::kMuted,
+                 app.db ? "Saved runs, newest first. Open one in Results or compare it with the latest run."
+                        : "No database is open. Choose a database location in Settings.");
         ui::Space(14);
         ImDrawList* cdl = ImGui::GetWindowDrawList();
         const float w = ImGui::GetContentRegionAvail().x;
@@ -217,18 +221,44 @@ void DrawImportExportScreen(App& app) {
             ui::TextAt(cdl, ImVec2(q.x + cols[3] + 10, q.y + 12), Face::PlexRegular, 13, app::kMuted, r.weather_preset.c_str());
             std::string lap = FormatLapTime(r.lap_time_s);
             ui::TextAt(cdl, ImVec2(q.x + cols[4] + 10, q.y + 12), Face::PlexSemiBold, 13, app::kText, lap.c_str());
+            // Right-aligned actions: [Latest | Compare]  Open  Delete
+            const bool arming = app.pending_delete_run == r.run_id;
+            const char* del_label = arming ? "Confirm delete" : "Delete";
+            float x = q.x + w - 8;
+            auto place = [&](const char* label) {
+                x -= ui::TextSize(Face::PlexSemiBold, 12, label).x + 24;
+                ImGui::SetCursorScreenPos(ImVec2(x, q.y + 6));
+                x -= 6;
+            };
+            int run_to_delete = 0, run_to_open = 0;
+            place(del_label);
+            if (ui::Button("##del", del_label, arming ? ui::ButtonKind::Danger : ui::ButtonKind::Subtle, 12, 12, 6)) {
+                if (arming) run_to_delete = r.run_id;
+                else app.pending_delete_run = r.run_id;
+            }
+            place("Open");
+            if (ui::Button("##open", "Open", ui::ButtonKind::Subtle, 12, 12, 6)) run_to_open = r.run_id;
             if (r.run_id == latest) {
                 const char* tag = "Latest";
                 float tw = ui::TextSize(Face::PlexSemiBold, 11, tag).x;
-                ui::TextAt(cdl, ImVec2(q.x + w - 10 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
+                ui::TextAt(cdl, ImVec2(x - 4 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
             } else {
-                float bw = ui::TextSize(Face::PlexSemiBold, 12, "Compare").x + 24;
-                ImGui::SetCursorScreenPos(ImVec2(q.x + w - 8 - bw, q.y + 6));
+                place("Compare");
                 if (ui::Button("##cmp", "Compare", ui::ButtonKind::Subtle, 12, 12, 6)) {
                     app.compare_a = latest;
                     app.compare_b = r.run_id;
                     app.GoTo(Screen::Compare);
                 }
+            }
+            if (run_to_open || run_to_delete) {
+                // These change app.history; stop drawing rows from it this frame.
+                ImGui::PopID();
+                if (run_to_open) app.OpenRun(run_to_open);
+                if (run_to_delete) {
+                    app.pending_delete_run = 0;
+                    app.DeleteRun(run_to_delete);
+                }
+                break;
             }
             ImGui::PopID();
             ImGui::SetCursorScreenPos(ImVec2(q.x, q.y + h));
@@ -272,6 +302,84 @@ void DrawImportExportScreen(App& app) {
     const float act_h = ImGui::GetItemRectSize().y;
     ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + std::max(hist_h, act_h)));
     ImGui::Dummy(ImVec2(W, 0));
+    ui::Space(20);
+
+    // Saved setups: cars and tracks stored in the database
+    ui::BeginCard("##library", app::kCard, app::kCardBorder, 12, ImVec2(24, 20), W);
+    {
+        ui::Text(Face::PlexSemiBold, 18, app::kText, "Saved setups");
+        ui::Space(4);
+        ui::Text(Face::PlexRegular, 12, app::kMuted,
+                 "Cars and tracks in the database. Save Setup on the setup screens adds to this list.");
+        ui::Space(14);
+        ImDrawList* cdl = ImGui::GetWindowDrawList();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float half = std::floor((w - gap) * 0.5f);
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        std::string load_car, load_track;
+
+        auto row_item = [&](const char* id, const std::string& name, const std::string& detail, bool current,
+                            float x0, float y, float width) {
+            ImGui::PushID(id);
+            ImGui::PushID(name.c_str());
+            const ImVec2 q(x0, y);
+            const float h = 40;
+            if (ImGui::IsMouseHoveringRect(q, ImVec2(q.x + width, q.y + h)))
+                cdl->AddRectFilled(q, ImVec2(q.x + width, q.y + h), app::kRaised, 6);
+            ui::TextAt(cdl, ImVec2(q.x + 10, q.y + 5), Face::PlexSemiBold, 13, app::kText, name.c_str());
+            ui::TextAt(cdl, ImVec2(q.x + 10, q.y + 22), Face::PlexRegular, 11, app::kMuted, detail.c_str());
+            bool clicked = false;
+            if (current) {
+                const char* tag = "Loaded";
+                float tw = ui::TextSize(Face::PlexSemiBold, 11, tag).x;
+                ui::TextAt(cdl, ImVec2(q.x + width - 10 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
+            } else {
+                float bw = ui::TextSize(Face::PlexSemiBold, 12, "Load").x + 24;
+                ImGui::SetCursorScreenPos(ImVec2(q.x + width - 8 - bw, q.y + 6));
+                clicked = ui::Button("##load", "Load", ui::ButtonKind::Subtle, 12, 12, 6);
+            }
+            ImGui::PopID();
+            ImGui::PopID();
+            return clicked;
+        };
+
+        float y = top.y;
+        ui::TextAt(cdl, ImVec2(top.x + 10, y), Face::PlexSemiBold, 11, app::kMuted, "CARS");
+        y += 22;
+        if (app.saved_cars.empty()) {
+            ui::TextAt(cdl, ImVec2(top.x + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved cars yet.");
+            y += 30;
+        }
+        for (const apex::db::CarRow& c : app.saved_cars) {
+            char detail[96];
+            std::snprintf(detail, sizeof(detail), "%.0f kg  \xC2\xB7  %s  \xC2\xB7  updated %s", c.total_mass_kg,
+                          c.tire.c_str(), c.updated_at.substr(0, 10).c_str());
+            if (row_item("car", c.name, detail, c.name == app.vehicle.name, top.x, y, half)) load_car = c.name;
+            y += 42;
+        }
+        const float cars_bottom = y;
+
+        y = top.y;
+        const float tx = top.x + half + gap;
+        ui::TextAt(cdl, ImVec2(tx + 10, y), Face::PlexSemiBold, 11, app::kMuted, "TRACKS");
+        y += 22;
+        if (app.saved_courses.empty()) {
+            ui::TextAt(cdl, ImVec2(tx + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved tracks yet.");
+            y += 30;
+        }
+        for (const apex::db::CourseRow& c : app.saved_courses) {
+            char detail[96];
+            std::snprintf(detail, sizeof(detail), "%.2f km  \xC2\xB7  %d corners%s", c.length_m / 1000.0,
+                          c.corners, c.is_template ? "  \xC2\xB7  built in" : "");
+            if (row_item("track", c.name, detail, c.name == app.track.name, tx, y, w - half - gap)) load_track = c.name;
+            y += 42;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(top.x, std::max(cars_bottom, y)));
+        ImGui::Dummy(ImVec2(w, 0));
+        if (!load_car.empty()) app.LoadSavedCar(load_car);
+        if (!load_track.empty()) app.LoadSavedTrack(load_track);
+    }
+    ui::EndCard();
 
     ImGui::EndChild();
     ImGui::PopStyleVar();

@@ -758,31 +758,49 @@ void DrawResultsScreen(App& app) {
             dl->AddRect(a, b, app::kNeutral, 4);
             ui::TextAt(dl, ImVec2(a.x + 9, a.y + 3), Face::PlexSemiBold, 10, app::kNeutral, "SAMPLE DATA");
         }
-        char sub[256];
+        char reference[48];
+        if (run.reference_run_id > 0)
+            std::snprintf(reference, sizeof(reference), "Compared with reference Run #%d", run.reference_run_id);
+        else
+            std::snprintf(reference, sizeof(reference), "No reference run yet");
+        char sub[320];
         std::snprintf(sub, sizeof(sub),
-                      "%s  \xC2\xB7  %s  \xC2\xB7  %s, air %s / track %s  \xC2\xB7  Engine v%s  \xC2\xB7  Compared with reference Run #%d",
+                      "%s  \xC2\xB7  %s  \xC2\xB7  %s, air %s / track %s  \xC2\xB7  Engine %s  \xC2\xB7  %s  \xC2\xB7  %s",
                       run.vehicle_name.c_str(), run.track_name.c_str(), run.weather_preset.c_str(),
                       FormatTemp(app, run.air_c).c_str(), FormatTemp(app, run.track_c).c_str(),
-                      run.engine_version.c_str(), run.reference_run_id);
+                      run.engine_version.c_str(), reference, run.saved ? "Saved" : "Not saved");
         ui::TextAt(dl, ImVec2(p.x, p.y + 40), Face::PlexRegular, 13, app::kMuted, sub);
 
         float w_rerun = ui::TextSize(Face::PlexSemiBold, 14, "Re-run simulation").x + 32;
         float w_export = ui::TextSize(Face::PlexSemiBold, 14, "Export JSON").x + 34;
         float w_compare = ui::TextSize(Face::PlexSemiBold, 14, "Compare runs").x + 34;
-        float x = p.x + W - w_rerun - 10 - w_export - 10 - w_compare;
+        const bool can_save = !run.saved && app.db;
+        float w_save = can_save ? ui::TextSize(Face::PlexSemiBold, 14, "Save run").x + 34 + 10 : 0;
+        float x = p.x + W - w_rerun - 10 - w_export - 10 - w_compare - w_save;
+        if (can_save) {
+            ImGui::SetCursorScreenPos(ImVec2(x, p.y + 8.5f));
+            if (ui::Button("##saverun", "Save run", ui::ButtonKind::Outline) && app.SaveCurrentRun())
+                app.ShowToast("Run #" + std::to_string(run.run_id) + " saved.");
+            x += w_save;
+        }
         ImGui::SetCursorScreenPos(ImVec2(x, p.y + 8.5f));
         if (ui::Button("##compare", "Compare runs", ui::ButtonKind::Outline))
         {
-            app.compare_a = run.run_id;
-            app.compare_b = run.reference_run_id;
-            app.GoTo(Screen::Compare);
+            if (!run.saved || run.reference_run_id <= 0) {
+                app.ShowToast(run.saved ? "There's no earlier run on this track to compare with yet."
+                                        : "Save this run first to compare it.");
+            } else {
+                app.compare_a = run.run_id;
+                app.compare_b = run.reference_run_id;
+                app.GoTo(Screen::Compare);
+            }
         }
         ImGui::SetCursorScreenPos(ImVec2(x + w_compare + 10, p.y + 8.5f));
         if (ui::Button("##export", "Export JSON", ui::ButtonKind::Outline))
             app.ExportRunJson();
         ImGui::SetCursorScreenPos(ImVec2(x + w_compare + 10 + w_export + 10, p.y + 9.5f));
         if (ui::Button("##rerun", "Re-run simulation", ui::ButtonKind::Primary))
-            app.ShowToast("The physics engine isn't connected yet.");
+            app.RunSimulation();
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 56));
         ImGui::Dummy(ImVec2(W, 0));
     }

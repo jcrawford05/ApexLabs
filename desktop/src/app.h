@@ -2,9 +2,11 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "apex_db.h"
 #include "run_result.h"
 #include "textures.h"
 #include "track_setup.h"
@@ -112,7 +114,18 @@ struct App {
     Preferences prefs;
     Preferences saved_prefs;
     RunResult run = MakeSampleRun();
-    std::vector<RunSummary> history = MakeSampleHistory();
+    // Car snapshot taken when `run` was simulated (saved with it later).
+    nlohmann::json run_car;
+    std::vector<RunSummary> history;  // newest first, from the database
+    std::vector<apex::db::CarRow> saved_cars;
+    std::vector<apex::db::CourseRow> saved_courses;
+
+    // Local SQLite storage (database/src/apex_db.h). Null if it couldn't open;
+    // the app then keeps working with nothing saved.
+    std::unique_ptr<apex::db::Database> db;
+    std::string db_error;
+    std::string base_directory;
+    int pending_delete_run = 0;  // Run history: first click arms, second deletes
     std::vector<LogEntry> import_log;
     uint32_t import_event = 0;
     SDL_Window* window = nullptr;
@@ -149,6 +162,21 @@ struct App {
     void GoTo(Screen destination);
     void ShowToast(const std::string& text, double seconds = 3.0);
     void SaveSetup();
+
+    // ---- Storage ----
+    bool OpenDatabase();               // opens prefs.database_path
+    void RefreshHistory();             // history, saved cars and courses
+    void RunSimulation();              // builds the run (sample until the engine lands)
+    bool SaveCurrentRun();             // writes `run` + `run_car` to the database
+    void OpenRun(int run_id);          // loads a saved run into Results
+    bool DeleteRun(int run_id);
+    void LoadSavedCar(const std::string& name);
+    void LoadSavedTrack(const std::string& name);
+    void ApplySettings(const Preferences& previous);  // after Settings > Save
+    void ChooseDatabaseFolder();       // folder picker for Settings
+    void SetDatabaseFolder(const std::string& folder);
+    bool EnsureTrackSaved(std::string* error);
+    nlohmann::json CurrentCarJson() const;
 
     std::string ExportFolder() const;
     void ExportRunJson();

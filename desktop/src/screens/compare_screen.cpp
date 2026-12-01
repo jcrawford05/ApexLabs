@@ -320,7 +320,18 @@ void DrawCompareScreen(App& app) {
     // Header
     ImVec2 h = ImGui::GetCursorScreenPos();
     ui::TextAt(dl, h, Face::SpaceBold, 28, app::kText, "Compare runs");
-    {
+    bool sample_shown = false;
+    for (const RunSummary& r : runs)
+        if ((r.run_id == app.compare_a || r.run_id == app.compare_b) && r.sample_data) sample_shown = true;
+    if (runs.size() >= 2 && !sample_shown && (runs[0].sample_data || runs[1].sample_data)) {
+        bool found_a = false, found_b = false;
+        for (const RunSummary& r : runs) {
+            found_a |= r.run_id == app.compare_a;
+            found_b |= r.run_id == app.compare_b;
+        }
+        if (!found_a || !found_b) sample_shown = true;  // falls back to the first two runs
+    }
+    if (sample_shown) {
         float tx = h.x + ui::TextSize(Face::SpaceBold, 28, "Compare runs").x + 12;
         ImVec2 ts = ui::TextSize(Face::PlexSemiBold, 10, "SAMPLE DATA");
         ImVec2 a(tx, h.y + 7), b(tx + ts.x + 18, h.y + 7 + ts.y + 6);

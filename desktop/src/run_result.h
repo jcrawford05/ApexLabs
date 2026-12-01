@@ -37,6 +37,7 @@ struct Telemetry {
 
 struct RunResult {
     bool sample_data = true;
+    bool saved = false;  // stored in the database under run_id
     int run_id = 0;
     int reference_run_id = 0;
     std::string vehicle_name;
@@ -67,6 +68,7 @@ struct RunSummary {
     float track_c = 0.0F;
     float lap_time_s = 0.0F;
     float top_speed_kmh = 0.0F;
+    bool sample_data = false;
     float sector_times_s[3] = {};
     std::vector<float> section_times_s;
     std::vector<std::pair<std::string, std::string>> setup;

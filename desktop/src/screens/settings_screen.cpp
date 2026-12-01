@@ -177,8 +177,10 @@ void DrawSettingsScreen(App& app) {
         float x = header.x + width - ButtonWidth("Save changes");
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         if (ui::Button("##save", "Save changes", ui::ButtonKind::Primary)) {
+            const Preferences previous = app.saved_prefs;
             app.saved_prefs = prefs;
             app.ShowToast(unsaved ? "Settings saved." : "No changes to save.");
+            app.ApplySettings(previous);
         }
         x -= 10.0F + ButtonWidth("Reset to defaults");
         ImGui::SetCursorScreenPos(ImVec2(x, y));
@@ -465,9 +467,7 @@ void DrawSettingsScreen(App& app) {
                     "##change",
                     "Change\xE2\x80\xA6",
                     ui::ButtonKind::Outline)) {
-                app.ShowToast(
-                    "Choosing a database file needs the storage layer, which "
-                    "isn't connected yet.");
+                app.ChooseDatabaseFolder();
             }
             EndRow();
         }
