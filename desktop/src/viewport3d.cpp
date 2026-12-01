@@ -214,22 +214,22 @@ void GetMaterialColor(const cgltf_material* material, float* rgb) {
 }
 
 void TireCompoundColor(int compound, float* rgb) {
-    // Soft / Medium / Hard — readable tints on the dark preview.
+    // Soft / Medium / Hard sidewall band colours (red / yellow / white).
     switch (compound) {
         case 0:
-            rgb[0] = 0.82F;
-            rgb[1] = 0.16F;
-            rgb[2] = 0.20F;
+            rgb[0] = 0.90F;
+            rgb[1] = 0.10F;
+            rgb[2] = 0.12F;
             break;
         case 2:
-            rgb[0] = 0.55F;
-            rgb[1] = 0.56F;
-            rgb[2] = 0.58F;
+            rgb[0] = 0.92F;
+            rgb[1] = 0.92F;
+            rgb[2] = 0.92F;
             break;
         default:
-            rgb[0] = 0.08F;
-            rgb[1] = 0.09F;
-            rgb[2] = 0.10F;
+            rgb[0] = 0.98F;
+            rgb[1] = 0.80F;
+            rgb[2] = 0.08F;
             break;
     }
 }
@@ -273,10 +273,12 @@ void BuildLocalMesh(
             continue;
         }
         const cgltf_accessor* position_accessor = nullptr;
+        const cgltf_accessor* normal_accessor = nullptr;
         for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
             if (prim.attributes[a].type == cgltf_attribute_type_position) {
                 position_accessor = prim.attributes[a].data;
-                break;
+            } else if (prim.attributes[a].type == cgltf_attribute_type_normal) {
+                normal_accessor = prim.attributes[a].data;
             }
         }
         if (!position_accessor) {
@@ -288,6 +290,12 @@ void BuildLocalMesh(
         if (!UnpackPositions(position_accessor, &positions) ||
             !UnpackIndices(prim.indices, &indices)) {
             continue;
+        }
+        // Optional smooth normals; without them every triangle is flat shaded.
+        std::vector<float> normals;
+        if (!normal_accessor || !UnpackPositions(normal_accessor, &normals) ||
+            normals.size() != positions.size()) {
+            normals.clear();
         }
 
         float base_color[3];
@@ -329,10 +337,24 @@ void BuildLocalMesh(
             TransformDirection(
                 rest_world, local_n[0], local_n[1], local_n[2], world_n);
             Normalize3(world_n);
-            const float shade =
+            const float face_shade =
                 kAmbient + kDiffuse * std::abs(Dot3(world_n, kLightDir));
 
             for (int c = 0; c < 3; ++c) {
+                float shade = face_shade;
+                if (!normals.empty()) {
+                    const uint32_t index = indices[t + static_cast<size_t>(c)];
+                    float vertex_n[3];
+                    TransformDirection(
+                        rest_world,
+                        normals[index * 3 + 0],
+                        normals[index * 3 + 1],
+                        normals[index * 3 + 2],
+                        vertex_n);
+                    Normalize3(vertex_n);
+                    shade = kAmbient +
+                        kDiffuse * std::abs(Dot3(vertex_n, kLightDir));
+                }
                 if (grayscale_lighting) {
                     vertices->push_back(VertexData{
                         local[c][0],
@@ -388,7 +410,12 @@ SDL_GPUShader* LoadCubeShader(SDL_GPUDevice* device, bool is_vertex) {
 
 bool Viewport3D::IsWheelAssemblyName(const std::string& name) {
     return name.find("Tire") != std::string::npos ||
-        name.find("Hub") != std::string::npos;
+        name.find("Hub") != std::string::npos ||
+        name.find("Wheel") != std::string::npos;
+}
+
+bool Viewport3D::IsSuspensionLinkName(const std::string& name) {
+    return name.size() > 4 && name.compare(name.size() - 4, 4, "Link") == 0;
 }
 
 bool Viewport3D::Init(SDL_GPUDevice* device, const std::string& glb_path) {
@@ -405,6 +432,18 @@ bool Viewport3D::Init(SDL_GPUDevice* device, const std::string& glb_path) {
     sampler_info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sampler_info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sampler_ = SDL_CreateGPUSampler(device_, &sampler_info);
+
+    // 4x MSAA when the device supports it for both targets; the multisampled
+    // image is resolved into color_, which ImGui samples.
+    sample_count_ = SDL_GPU_SAMPLECOUNT_1;
+    if (SDL_GPUTextureSupportsSampleCount(
+            device_, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+            SDL_GPU_SAMPLECOUNT_4) &&
+        SDL_GPUTextureSupportsSampleCount(
+            device_, SDL_GPU_TEXTUREFORMAT_D16_UNORM, SDL_GPU_SAMPLECOUNT_4)) {
+        sample_count_ = SDL_GPU_SAMPLECOUNT_4;
+    }
+
     if (!sampler_ || !CreatePipeline() || !LoadGlbOrCube(glb_path)) {
         Shutdown();
         return false;
@@ -462,6 +501,10 @@ void Viewport3D::DestroyTargets() {
     if (color_) {
         SDL_ReleaseGPUTexture(device_, color_);
         color_ = nullptr;
+    }
+    if (msaa_color_) {
+        SDL_ReleaseGPUTexture(device_, msaa_color_);
+        msaa_color_ = nullptr;
     }
     if (depth_) {
         SDL_ReleaseGPUTexture(device_, depth_);
@@ -738,12 +781,44 @@ bool Viewport3D::LoadGlbOrCube(const std::string& glb_path) {
     full_car_distance_ = std::max(4.5F, model_radius_ * 3.4F);
     target_distance_ = full_car_distance_;
     min_distance_ = std::max(1.6F, model_radius_ * 1.1F);
+    min_focus_distance_ = std::max(0.8F, model_radius_ * 0.3F);
     max_distance_ = std::max(full_car_distance_ * 2.8F, model_radius_ * 7.0F);
     distance = full_car_distance_;
 
     world_node_ = FindNodeIndex("world");
     front_wing_pivot_ = FindNodeIndex("FrontWingPivot");
     rear_wing_pivot_ = FindNodeIndex("RearWingPivot");
+
+    // Axle stations (post-centering) for the ride-height pitch/heave model,
+    // taken from the wheel assemblies parented to "world".
+    float front_sum = 0.0F;
+    float rear_sum = 0.0F;
+    int front_count = 0;
+    int rear_count = 0;
+    if (world_node_ >= 0) {
+        for (int child : nodes_[world_node_].children) {
+            const std::string& name = nodes_[child].name;
+            if (!IsWheelAssemblyName(name)) {
+                continue;
+            }
+            if (name.rfind("Front", 0) == 0) {
+                front_sum += nodes_[child].local[14];
+                ++front_count;
+            } else if (name.rfind("Rear", 0) == 0) {
+                rear_sum += nodes_[child].local[14];
+                ++rear_count;
+            }
+        }
+    }
+    if (front_count > 0 && rear_count > 0) {
+        front_axle_z_ = front_sum / static_cast<float>(front_count);
+        rear_axle_z_ = rear_sum / static_cast<float>(rear_count);
+    }
+    if (front_axle_z_ - rear_axle_z_ < 0.1F) {
+        front_axle_z_ = 1.3F;
+        rear_axle_z_ = -1.3F;
+    }
+
     ApplyTireCompound(tire_compound_);
     RebuildWorldMatrices();
     status = "Hover setup controls to focus · Reset restores the view";
@@ -761,6 +836,28 @@ void Viewport3D::RebuildWorldMatrices() {
         (front_ride_height_mm_ - rest_front_ride_mm_) * kRideMmToVisual;
     const float rear_ride =
         (rear_ride_height_mm_ - rest_rear_ride_mm_) * kRideMmToVisual;
+
+    // Sprung body as one rigid piece: heave by the rear lift, then pitch about
+    // the rear axle so the front axle station rises by the front lift.
+    // RotationX(+a) drops +Z, so a nose-up pitch is a negative angle.
+    const float wheelbase = std::max(0.1F, front_axle_z_ - rear_axle_z_);
+    const float pitch_deg =
+        -std::atan((front_ride - rear_ride) / wheelbase) * 180.0F / kPi;
+    float body[16];
+    {
+        float to_axle[16];
+        float pitch[16];
+        float from_axle[16];
+        float tmp[16];
+        Identity(to_axle);
+        to_axle[14] = -rear_axle_z_;
+        RotationX(pitch_deg, pitch);
+        Identity(from_axle);
+        from_axle[13] = rear_ride;
+        from_axle[14] = rear_axle_z_;
+        Multiply(pitch, to_axle, tmp);
+        Multiply(from_axle, tmp, body);
+    }
 
     struct Item {
         int index;
@@ -784,20 +881,40 @@ void Viewport3D::RebuildWorldMatrices() {
         float effective[16];
         CopyMatrix(node.local, authored);
 
-        // Ride height: lift body parts under world; wheels stay planted.
-        // Blend front/rear by local Z (positive Z is toward the nose).
-        if (node.parent == world_node_ && !IsWheelAssemblyName(node.name)) {
-            const float z = authored[14];
-            const float t = std::clamp((z + 1.3F) / 2.6F, 0.0F, 1.0F);
-            authored[13] += Lerp(rear_ride, front_ride, t);
+        // Ride height: body parts under world follow the rigid body
+        // transform; wheel assemblies stay planted.
+        if (node.parent == world_node_ && world_node_ >= 0 &&
+            !IsWheelAssemblyName(node.name)) {
+            if (IsSuspensionLinkName(node.name)) {
+                // Link: origin is the wheel-side end (planted), the Z column
+                // spans to the chassis-side end, which rides with the body.
+                const float inner_rest[3] = {
+                    authored[12] + authored[8],
+                    authored[13] + authored[9],
+                    authored[14] + authored[10],
+                };
+                float inner[3];
+                TransformPoint(
+                    body, inner_rest[0], inner_rest[1], inner_rest[2], inner);
+                authored[8] = inner[0] - authored[12];
+                authored[9] = inner[1] - authored[13];
+                authored[10] = inner[2] - authored[14];
+            } else {
+                float moved[16];
+                Multiply(body, authored, moved);
+                CopyMatrix(moved, authored);
+            }
         }
 
         CopyMatrix(authored, effective);
         if (current.has_parent_world) {
             const int parent = node.parent;
             const bool is_pylon = node.name.find("Pylon") != std::string::npos;
+            // Each "FrontWingPivot*" node hinges its own flap.
+            const bool front_hinge = parent == front_wing_pivot_ ||
+                nodes_[parent].name.rfind("FrontWingPivot", 0) == 0;
             float hinge[16];
-            if (parent == front_wing_pivot_ && !is_pylon &&
+            if (front_hinge && !is_pylon &&
                 std::fabs(front_delta) > 1.0e-4F) {
                 RotationX(front_delta, hinge);
                 Multiply(hinge, authored, effective);
@@ -836,7 +953,8 @@ void Viewport3D::ResolveFocusTarget(float out_center[3], float* out_distance) co
         out_center[0] = nodes_[index].world[12];
         out_center[1] = nodes_[index].world[13];
         out_center[2] = nodes_[index].world[14];
-        *out_distance = std::max(min_distance_, full_car_distance_ * scale);
+        *out_distance = std::clamp(
+            full_car_distance_ * scale, min_focus_distance_, max_distance_);
         return true;
     };
 
@@ -853,12 +971,14 @@ void Viewport3D::ResolveFocusTarget(float out_center[3], float* out_distance) co
             }
             break;
         case ViewportFocus::RearRideHeight:
-            if (!focus_node("RearBumper", 0.55F)) {
+            if (!focus_node("Diffuser", 0.55F) &&
+                !focus_node("RearBumper", 0.55F)) {
                 focus_node("RearWingMainPlane", 0.55F);
             }
             break;
         case ViewportFocus::Tires:
-            if (!focus_node("FrontLeftTire", 0.50F)) {
+            if (!focus_node("FrontLeftWheel", 0.50F) &&
+                !focus_node("FrontLeftTire", 0.50F)) {
                 focus_node("FrontRightTire", 0.50F);
             }
             break;
@@ -877,16 +997,28 @@ void Viewport3D::UpdateFromVehicle(const Vehicle& vehicle) {
         ApplyTireCompound(vehicle.compound);
     }
     RebuildWorldMatrices();
-    ResolveFocusTarget(focus_center_, &target_distance_);
+    // Follow the focused part as ride height moves it, until the user takes
+    // the camera (pan / zoom) — then the view is theirs.
+    if (focus_ != ViewportFocus::FullCar && !camera_user_moved_) {
+        ResolveFocusTarget(focus_center_, &target_distance_);
+    }
 }
 
+// Camera model: focus_center_ / target_distance_ are where the camera is
+// heading; anim_* ease toward them every frame. Focusing a part only sets
+// that destination once — orbit, pan and zoom always stay available.
 void Viewport3D::SetFocus(ViewportFocus focus) {
+    if (focus == focus_) {
+        return;
+    }
     focus_ = focus;
+    camera_user_moved_ = false;
     ResolveFocusTarget(focus_center_, &target_distance_);
 }
 
 void Viewport3D::ResetView() {
     focus_ = ViewportFocus::FullCar;
+    camera_user_moved_ = false;
     yaw_deg = default_yaw_deg_;
     pitch_deg = default_pitch_deg_;
     distance = full_car_distance_;
@@ -894,10 +1026,6 @@ void Viewport3D::ResetView() {
     focus_center_[0] = 0.0F;
     focus_center_[1] = 0.0F;
     focus_center_[2] = 0.0F;
-    anim_center_[0] = 0.0F;
-    anim_center_[1] = 0.0F;
-    anim_center_[2] = 0.0F;
-    anim_distance_ = full_car_distance_;
 }
 
 bool Viewport3D::CreatePipeline() {
@@ -939,7 +1067,7 @@ bool Viewport3D::CreatePipeline() {
     pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipeline_info.rasterizer_state.front_face =
         SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    pipeline_info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    pipeline_info.multisample_state.sample_count = sample_count_;
     pipeline_info.depth_stencil_state.enable_depth_test = true;
     pipeline_info.depth_stencil_state.enable_depth_write = true;
     pipeline_info.depth_stencil_state.compare_op =
@@ -978,6 +1106,14 @@ void Viewport3D::EnsureSize(int width, int height) {
     color_info.num_levels = 1;
     color_ = SDL_CreateGPUTexture(device_, &color_info);
 
+    const bool multisampled = sample_count_ != SDL_GPU_SAMPLECOUNT_1;
+    if (multisampled) {
+        SDL_GPUTextureCreateInfo msaa_info = color_info;
+        msaa_info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        msaa_info.sample_count = sample_count_;
+        msaa_color_ = SDL_CreateGPUTexture(device_, &msaa_info);
+    }
+
     SDL_GPUTextureCreateInfo depth_info{};
     depth_info.type = SDL_GPU_TEXTURETYPE_2D;
     depth_info.format = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
@@ -986,8 +1122,9 @@ void Viewport3D::EnsureSize(int width, int height) {
     depth_info.height = static_cast<Uint32>(height_);
     depth_info.layer_count_or_depth = 1;
     depth_info.num_levels = 1;
+    depth_info.sample_count = sample_count_;
     depth_ = SDL_CreateGPUTexture(device_, &depth_info);
-    if (!color_ || !depth_) {
+    if (!color_ || !depth_ || (multisampled && !msaa_color_)) {
         DestroyTargets();
         return;
     }
@@ -1006,10 +1143,9 @@ void Viewport3D::Render(SDL_GPUCommandBuffer* command_buffer) {
     anim_center_[1] = Lerp(anim_center_[1], focus_center_[1], kCamLerp);
     anim_center_[2] = Lerp(anim_center_[2], focus_center_[2], kCamLerp);
     anim_distance_ = Lerp(anim_distance_, target_distance_, kCamLerp);
-    const float orbit_distance =
-        std::clamp(distance, min_distance_, max_distance_);
-    const float cam_distance =
-        (focus_ == ViewportFocus::FullCar) ? orbit_distance : anim_distance_;
+    const float cam_distance = anim_distance_;
+    distance = cam_distance;
+    last_cam_distance_ = cam_distance;
 
     float view[16];
     float proj[16];
@@ -1038,6 +1174,12 @@ void Viewport3D::Render(SDL_GPUCommandBuffer* command_buffer) {
     color_target.load_op = SDL_GPU_LOADOP_CLEAR;
     color_target.store_op = SDL_GPU_STOREOP_STORE;
     color_target.cycle = true;
+    if (msaa_color_) {
+        color_target.texture = msaa_color_;
+        color_target.store_op = SDL_GPU_STOREOP_RESOLVE;
+        color_target.resolve_texture = color_;
+        color_target.cycle_resolve_texture = true;
+    }
 
     SDL_GPUDepthStencilTargetInfo depth_target{};
     depth_target.texture = depth_;
@@ -1083,12 +1225,38 @@ void Viewport3D::Orbit(float dx_pixels, float dy_pixels) {
     pitch_deg = std::clamp(pitch_deg, -89.0F, 89.0F);
 }
 
-void Viewport3D::Zoom(float wheel) {
-    distance *= (1.0F - wheel * 0.12F);
-    distance = std::clamp(distance, min_distance_, max_distance_);
-    if (focus_ == ViewportFocus::FullCar) {
-        full_car_distance_ = distance;
-        target_distance_ = distance;
-        anim_distance_ = distance;
+void Viewport3D::Pan(float dx_pixels, float dy_pixels) {
+    // Move the look-at point in the camera plane, scaled so the car tracks
+    // the cursor at any zoom level.
+    const float yaw = yaw_deg * kPi / 180.0F;
+    const float pitch = pitch_deg * kPi / 180.0F;
+    const float right[3] = {std::cos(yaw), 0.0F, -std::sin(yaw)};
+    const float up[3] = {
+        -std::sin(yaw) * std::sin(pitch),
+        std::cos(pitch),
+        -std::cos(yaw) * std::sin(pitch),
+    };
+    const float k = last_cam_distance_ * 0.0014F;
+    for (int i = 0; i < 3; ++i) {
+        focus_center_[i] += -right[i] * dx_pixels * k + up[i] * dy_pixels * k;
     }
+    // Keep the car within reach.
+    const float len = std::sqrt(
+        focus_center_[0] * focus_center_[0] +
+        focus_center_[1] * focus_center_[1] +
+        focus_center_[2] * focus_center_[2]);
+    const float limit = model_radius_ * 1.5F;
+    if (len > limit) {
+        for (float& v : focus_center_) {
+            v *= limit / len;
+        }
+    }
+    camera_user_moved_ = true;
+}
+
+void Viewport3D::Zoom(float wheel) {
+    const float factor = 1.0F - wheel * 0.12F;
+    target_distance_ = std::clamp(
+        target_distance_ * factor, min_focus_distance_, max_distance_);
+    camera_user_moved_ = true;
 }

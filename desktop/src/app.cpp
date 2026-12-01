@@ -190,7 +190,7 @@ bool App::Init(
     }
 
     const std::string vehicle_glb = base_directory +
-        "assets/vehicles/formula_car/apex_viewport_test.glb";
+        "assets/vehicles/formula_car/apex_formula_car.glb";
     if (!vehicle_viewport.Init(gpu_device, vehicle_glb)) {
         error = "Could not initialize the Car Setup 3D viewport.";
         Shutdown();

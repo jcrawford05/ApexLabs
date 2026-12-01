@@ -1,12 +1,16 @@
 # Formula car 3D assets
 
-Place the demo vehicle here:
+The Car Setup viewport loads `apex_formula_car.glb` (binary glTF).
 
-- **File:** `apex_viewport_test.glb` (binary glTF)
-- **Path:** `desktop/assets/vehicles/formula_car/apex_viewport_test.glb`
+It is generated, not hand-modelled. To change the car, edit and re-run:
 
-Prefer `.glb` over `.gltf` so meshes, materials, and (optional) textures stay in one file.
+```sh
+python3 desktop/tools/generate_formula_car.py
+```
 
-A modular Formula-style car with separately named nodes works best later
-(`Chassis`, `FrontWing`, `RearWing`, `Wheel_*`, etc.). For the first load test,
-any single `.glb` is fine.
+The script has no dependencies and documents the node-naming contract that
+`desktop/src/viewport3d.cpp` relies on (wing pivots, wheel assemblies, tyre
+compound bands, suspension links, camera focus targets).
+
+`apex_viewport_test.glb` is the original placeholder model and is no longer
+loaded by the app.

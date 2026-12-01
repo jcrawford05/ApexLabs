@@ -39,6 +39,8 @@ struct Viewport3D {
 
     void Orbit(float dx_pixels, float dy_pixels);
     void Zoom(float wheel);
+    // Pans the look-at point in the camera plane (right-drag / shift-drag).
+    void Pan(float dx_pixels, float dy_pixels);
 
     float yaw_deg = 38.0F;
     float pitch_deg = 22.0F;
@@ -81,11 +83,14 @@ private:
     void ResolveFocusTarget(float out_center[3], float* out_distance) const;
     int FindNodeIndex(const char* name) const;
     static bool IsWheelAssemblyName(const std::string& name);
+    static bool IsSuspensionLinkName(const std::string& name);
 
     SDL_GPUDevice* device_ = nullptr;
     SDL_GPUGraphicsPipeline* pipeline_ = nullptr;
-    SDL_GPUTexture* color_ = nullptr;
+    SDL_GPUTexture* color_ = nullptr;       // resolved, sampled by ImGui
+    SDL_GPUTexture* msaa_color_ = nullptr;  // multisampled render target
     SDL_GPUTexture* depth_ = nullptr;
+    SDL_GPUSampleCount sample_count_ = SDL_GPU_SAMPLECOUNT_1;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTextureSamplerBinding binding_{};
 
@@ -95,6 +100,9 @@ private:
     int world_node_ = -1;
     int front_wing_pivot_ = -1;
     int rear_wing_pivot_ = -1;
+    // Axle stations along Z after centering (ride-height pitch model).
+    float front_axle_z_ = 1.3F;
+    float rear_axle_z_ = -1.3F;
 
     float front_wing_deg_ = 8.0F;
     float rear_wing_deg_ = 12.0F;
@@ -118,6 +126,10 @@ private:
     float default_pitch_deg_ = 22.0F;
 
     float model_radius_ = 1.0F;
+    float min_focus_distance_ = 0.8F;
+    // True once the user pans/zooms; stops the camera tracking the part.
+    bool camera_user_moved_ = false;
+    float last_cam_distance_ = 7.5F;
     float min_distance_ = 1.5F;
     float max_distance_ = 14.0F;
     int width_ = 0;

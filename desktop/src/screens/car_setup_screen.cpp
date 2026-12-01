@@ -677,10 +677,19 @@ void DrawCarSetupScreen(App& app) {
     }
 
     ImGui::SetCursorScreenPos(preview_pos);
-    ImGui::InvisibleButton("##orbit", ImVec2(preview_w, preview_h));
-    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+    ImGui::InvisibleButton(
+        "##orbit",
+        ImVec2(preview_w, preview_h),
+        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    if (ImGui::IsItemActive()) {
         const ImVec2 delta = ImGui::GetIO().MouseDelta;
-        app.vehicle_viewport.Orbit(delta.x, delta.y);
+        const bool shift = ImGui::GetIO().KeyShift;
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+            (shift && ImGui::IsMouseDragging(ImGuiMouseButton_Left))) {
+            app.vehicle_viewport.Pan(delta.x, delta.y);
+        } else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            app.vehicle_viewport.Orbit(delta.x, delta.y);
+        }
     }
     if (ImGui::IsItemHovered()) {
         const float wheel = ImGui::GetIO().MouseWheel;
@@ -695,6 +704,6 @@ void DrawCarSetupScreen(App& app) {
         Face::PlexRegular,
         10.0F,
         Hex(0x8B93A0),
-        "Drag to orbit  ·  Scroll to zoom  ·  Reset restores focus");
+        "Drag to orbit  ·  Right-drag to pan  ·  Scroll to zoom  ·  Reset restores the view");
     EndPanel();
 }
