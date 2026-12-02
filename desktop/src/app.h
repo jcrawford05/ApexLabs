@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -59,7 +60,7 @@ struct Preferences {
     bool default_wet = false;
     float default_air_c = 24.0F;
     float default_track_c = 38.0F;
-    int reference_lap = 0;  // index into kReferenceLaps
+    int reference_lap = 0;  // index into kReferenceLaps; 0 = real pole lap
     SpeedUnit speed_unit = SpeedUnit::Kmh;
     TempUnit temp_unit = TempUnit::C;
     MapColoring default_map_coloring = MapColoring::DeltaVsReference;
@@ -103,8 +104,8 @@ struct App {
 
     Vehicle vehicle;
     Vehicle saved_vehicle;
-    Track track = MakeDemoCircuit();
-    Track saved_track = MakeDemoCircuit();
+    Track track;        // set from the database (or the bundled default) at Init
+    Track saved_track;
     Weather weather;
     Weather saved_weather;
     SurfaceSettings surface;
@@ -113,7 +114,7 @@ struct App {
     SimulationSettings saved_sim;
     Preferences prefs;
     Preferences saved_prefs;
-    RunResult run = MakeSampleRun();
+    RunResult run;      // empty until a run is simulated or opened
     // Car snapshot taken when `run` was simulated (saved with it later).
     nlohmann::json run_car;
     std::vector<RunSummary> history;  // newest first, from the database
@@ -134,8 +135,8 @@ struct App {
     TraceChannel trace_channel = TraceChannel::Speed;
     int open_section = -1;
     int hover_section = -1;
-    int compare_a = 42;
-    int compare_b = 41;
+    int compare_a = 0;
+    int compare_b = 0;
 
     std::string toast;
     double toast_until = 0.0;
@@ -176,6 +177,10 @@ struct App {
     void ChooseDatabaseFolder();       // folder picker for Settings
     void SetDatabaseFolder(const std::string& folder);
     bool EnsureTrackSaved(std::string* error);
+    void SelectTrack(const std::string& name);  // Track Setup > Circuit
+    // The track a run was on (the current track, or loaded from the database).
+    const Track& TrackFor(const std::string& name);
+    std::map<std::string, Track> track_cache;
     nlohmann::json CurrentCarJson() const;
 
     std::string ExportFolder() const;

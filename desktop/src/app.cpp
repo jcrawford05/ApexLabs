@@ -17,12 +17,13 @@ const char* const kRegulations[] = {
 };
 const int kRegulationCount = 3;
 const char* const kReferenceLaps[] = {
+    "Real pole lap (OpenF1)",
     "Previous run, same car and track",
     "Fastest run, same car and track",
     "Fastest run, any car on this track",
     "Pinned run",
 };
-const int kReferenceLapCount = 4;
+const int kReferenceLapCount = 5;
 const char* const kKeepTelemetry[] = {
     "Last 10 runs",
     "Last 50 runs",

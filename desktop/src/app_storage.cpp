@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 
 #include <SDL3/SDL.h>
 
 #include "app.h"
+#include "sample_model.h"
 #include "storage.h"
 
 using nlohmann::json;
@@ -80,7 +82,7 @@ json PreferencesToJson(const Preferences& p) {
         {"default_wet", p.default_wet},
         {"default_air_c", p.default_air_c},
         {"default_track_c", p.default_track_c},
-        {"reference_lap", p.reference_lap},
+        {"reference_mode", p.reference_lap},
         {"speed_unit", static_cast<int>(p.speed_unit)},
         {"temp_unit", static_cast<int>(p.temp_unit)},
         {"default_map_coloring", static_cast<int>(p.default_map_coloring)},
@@ -113,7 +115,7 @@ void PreferencesFromJson(const json& j, Preferences& p) {
     p.default_wet = get_bool("default_wet", p.default_wet);
     p.default_air_c = get_float("default_air_c", p.default_air_c);
     p.default_track_c = get_float("default_track_c", p.default_track_c);
-    p.reference_lap = get_int("reference_lap", p.reference_lap, 0, kReferenceLapCount - 1);
+    p.reference_lap = get_int("reference_mode", p.reference_lap, 0, kReferenceLapCount - 1);
     p.speed_unit = static_cast<SpeedUnit>(
         get_int("speed_unit", static_cast<int>(p.speed_unit), 0, 2));
     p.temp_unit = static_cast<TempUnit>(
@@ -133,22 +135,172 @@ int KeepTelemetryRuns(int index) {
     return kRuns[std::clamp(index, 0, kKeepTelemetryCount - 1)];
 }
 
-void SeedNewDatabase(apex::db::Database& db, const std::string& base_directory) {
-    if (!db.ListCourses().empty()) {
+// Set once the default data below has been added, so it is only added once per
+// database (runs the user deletes later don't come back).
+constexpr const char* kDefaultDataKey = "default_data_version";
+// 1: Demo Circuit + sample history. 2: real OpenF1 tracks replace it.
+constexpr int kDefaultDataVersion = 2;
+
+json ReadDefaultFile(const std::string& base_directory, const char* name) {
+    std::string text;
+    if (!storage::ReadTextFile(
+            base_directory + "assets/database/" + name, &text, nullptr)) {
+        return json();
+    }
+    const json data = json::parse(text, nullptr, false);
+    return data.is_object() ? data : json();
+}
+
+// The built-in tracks, generated from real OpenF1 laps
+// (database/tools/generate_openf1_tracks.py). The first is the default track.
+const char* const kBuiltInTracks[] = {"monza.json", "monaco.json", "silverstone.json"};
+
+// Sample runs seeded on the built-in tracks: which saved car, and the date.
+struct SeedRunSpec {
+    const char* track;
+    const char* car;
+    const char* date;
+};
+const SeedRunSpec kSeedRuns[] = {
+    {"Monza", "Baseline", "2026-11-03"},
+    {"Monza", "Low Drag Monza Setup", "2026-11-05"},
+    {"Monza", "High Downforce", "2026-11-07"},
+    {"Monaco", "Baseline", "2026-11-10"},
+    {"Monaco", "High Downforce", "2026-11-12"},
+    {"Monaco", "Soft Sprint Trial", "2026-11-14"},
+    {"Silverstone", "Baseline", "2026-11-17"},
+    {"Silverstone", "Baseline High Downforce", "2026-11-19"},
+    {"Silverstone", "Soft Sprint Trial", "2026-11-21"},
+};
+
+// Version 1 seeded a hand-made "Demo Circuit" with sample runs. The real
+// tracks replace it: drop its sample runs, and the track if nothing else uses it.
+void RemoveDemoCircuit(apex::db::Database& db) {
+    const std::string demo = "Demo Circuit";
+    if (!db.LoadCourse(demo)) {
         return;
     }
-    db.SaveCourse(storage::TrackToJson(MakeDemoCircuit()), /*is_template=*/true);
-    std::string text;
-    if (storage::ReadTextFile(
-            base_directory + "assets/database/tire_catalog.json", &text, nullptr)) {
-        const json catalog = json::parse(text, nullptr, false);
-        if (catalog.is_object()) {
-            db.SaveTireCatalog(catalog);
+    apex::db::RunFilter filter;
+    filter.course_name = demo;
+    bool kept_runs = false;
+    for (const apex::db::RunRow& row : db.ListRuns(filter)) {
+        const auto full = db.LoadRun(row.run_id);
+        if (full && storage::IsSampleEngine(full->value("engine_version", std::string()))) {
+            db.DeleteRun(row.run_id);
+        } else {
+            kept_runs = true;
         }
+    }
+    if (!kept_runs) {
+        db.DeleteCourse(demo);
     }
 }
 
+// Demo data for a database: tyre catalog, the sample cars, the built-in
+// tracks and a few sample runs on each, labelled as sample data.
+void SeedDefaultData(apex::db::Database& db, const std::string& base_directory) {
+    int version = 0;
+    if (auto seeded = db.GetSetting(kDefaultDataKey); seeded && seeded->is_number()) {
+        version = seeded->get<int>();
+    }
+    if (version >= kDefaultDataVersion) {
+        return;
+    }
+    db.Transaction([&] {
+        RemoveDemoCircuit(db);
+        const json catalog = ReadDefaultFile(base_directory, "tire_catalog.json");
+        if (catalog.is_object()) {
+            db.SaveTireCatalog(catalog);
+        }
+        auto save_car = [&](const json& car) {
+            if (car.is_object() && car.contains("name") && !db.LoadCar(car["name"])) {
+                db.SaveCar(car);
+            }
+        };
+        save_car(ReadDefaultFile(base_directory, "sample_vehicle.json"));
+        const json cars = ReadDefaultFile(base_directory, "sample_cars.json");
+        for (const json& car : cars.value("cars", json::array())) {
+            save_car(car);
+        }
+        for (const char* file : kBuiltInTracks) {
+            const json course = ReadDefaultFile(base_directory, (std::string("tracks/") + file).c_str());
+            if (course.is_object() && course.contains("name")) {
+                db.SaveCourse(course, /*is_template=*/true);
+            }
+        }
+
+        // Sample runs from the sample model; each is compared with the run
+        // before it on the same track.
+        std::map<std::string, RunResult> previous;
+        for (const SeedRunSpec& spec : kSeedRuns) {
+            auto course = db.LoadCourse(spec.track);
+            auto car = db.LoadCar(spec.car);
+            if (!course || !car) {
+                continue;
+            }
+            const Track track = storage::TrackFromJson(*course);
+            const Vehicle vehicle = storage::VehicleFromJson(*car);
+            RunResult run;
+            if (!MakeModelRun(track, vehicle, Weather{}, &run, nullptr)) {
+                continue;
+            }
+            run.engine_version = storage::kSampleEngineVersion;
+            auto prev = previous.find(spec.track);
+            if (prev != previous.end()) {
+                const RunResult& ref = prev->second;
+                run.lap_delta_s = run.lap_time_s - ref.lap_time_s;
+                for (int s = 0; s < 3; ++s) {
+                    run.sector_deltas_s[s] = run.sector_times_s[s] - ref.sector_times_s[s];
+                }
+                for (size_t i = 0; i < run.sections.size() && i < ref.sections.size(); ++i) {
+                    run.sections[i].delta_s = run.sections[i].time_s - ref.sections[i].time_s;
+                }
+                run.telemetry.reference_speed_kmh = ref.telemetry.speed_kmh;
+            }
+            json saved = storage::RunToJson(run, /*include_telemetry=*/true);
+            saved["date"] = spec.date;
+            db.SaveRun(saved, *car);
+            previous[spec.track] = run;
+        }
+        db.SetSetting(kDefaultDataKey, kDefaultDataVersion);
+    });
+}
+
 // The reference run the Settings "Reference lap" option asks for, from history.
+// Sets the run's deltas against the track's real pole lap. False if the
+// track has no reference lap (hand-made tracks).
+bool CompareWithPole(const Track& track, RunResult& r) {
+    const ReferenceLap& ref = track.reference;
+    if (!ref.Valid(track.segments.size()) || r.sections.size() != ref.section_times_s.size()) {
+        return false;
+    }
+    r.reference_is_pole = true;
+    r.lap_delta_s = r.lap_time_s - ref.lap_time_s;
+    for (int i = 0; i < 3; ++i) {
+        r.sector_deltas_s[i] = r.sector_times_s[i] - ref.sector_times_s[i];
+    }
+    for (size_t i = 0; i < r.sections.size(); ++i) {
+        r.sections[i].delta_s = r.sections[i].time_s - ref.section_times_s[i];
+    }
+    // Pole lap speed on the run's telemetry spacing, for the grey trace.
+    const auto& t = ref.telemetry;
+    std::vector<float>& out = r.telemetry.reference_speed_kmh;
+    out.assign(r.telemetry.speed_kmh.size(), 0.0F);
+    size_t k = 0;
+    for (size_t i = 0; i < out.size(); ++i) {
+        const float d = static_cast<float>(i) * r.telemetry.spacing_m;
+        while (k + 2 < t.size() && t[k + 1].distance_m < d) {
+            ++k;
+        }
+        const auto& a = t[k];
+        const auto& b = t[std::min(k + 1, t.size() - 1)];
+        const float span = b.distance_m - a.distance_m;
+        const float f = span > 0.0F ? std::clamp((d - a.distance_m) / span, 0.0F, 1.0F) : 0.0F;
+        out[i] = a.speed_kmh + (b.speed_kmh - a.speed_kmh) * f;
+    }
+    return true;
+}
+
 const RunSummary* PickReference(const App& app) {
     const RunSummary* best = nullptr;
     for (const RunSummary& r : app.history) {
@@ -157,12 +309,12 @@ const RunSummary* PickReference(const App& app) {
         }
         const bool same_car = r.vehicle_name == app.vehicle.name;
         switch (app.prefs.reference_lap) {
-            case 1:  // fastest, same car and track
+            case 2:  // fastest, same car and track
                 if (same_car && (!best || r.lap_time_s < best->lap_time_s)) {
                     best = &r;
                 }
                 break;
-            case 2:  // fastest, any car on this track
+            case 3:  // fastest, any car on this track
                 if (!best || r.lap_time_s < best->lap_time_s) {
                     best = &r;
                 }
@@ -193,7 +345,12 @@ bool App::OpenDatabase() {
     try {
         db = std::make_unique<apex::db::Database>(
             path, base_directory + "assets/database/schema.sql");
-        SeedNewDatabase(*db, base_directory);
+        try {
+            SeedDefaultData(*db, base_directory);
+        } catch (const std::exception& e) {
+            // The database still works without the defaults.
+            ShowToast(std::string("Couldn't add the default data: ") + e.what(), 5.0);
+        }
     } catch (const std::exception& e) {
         db.reset();
         db_error = e.what();
@@ -202,7 +359,43 @@ bool App::OpenDatabase() {
     return true;
 }
 
+const Track& App::TrackFor(const std::string& name) {
+    if (name.empty() || name == track.name) {
+        return track;
+    }
+    auto it = track_cache.find(name);
+    if (it != track_cache.end()) {
+        return it->second;
+    }
+    Track loaded;
+    loaded.name = name;
+    if (db) {
+        try {
+            if (auto course = db->LoadCourse(name)) {
+                loaded = storage::TrackFromJson(*course);
+            }
+        } catch (const std::exception&) {
+        }
+    }
+    return track_cache.emplace(name, loaded).first->second;
+}
+
+void App::SelectTrack(const std::string& name) {
+    if (name == track.name || !db) {
+        return;
+    }
+    try {
+        if (auto course = db->LoadCourse(name)) {
+            track = storage::TrackFromJson(*course);
+            saved_track = track;
+        }
+    } catch (const std::exception& e) {
+        ShowToast(std::string("Couldn't load the track: ") + e.what(), 5.0);
+    }
+}
+
 void App::RefreshHistory() {
+    track_cache.clear();
     history.clear();
     saved_cars.clear();
     saved_courses.clear();
@@ -248,31 +441,18 @@ bool App::EnsureTrackSaved(std::string* error) {
 // ---- Runs ----------------------------------------------------------------------
 
 void App::RunSimulation() {
-    // Until the physics engine is connected, every run uses the sample lap
-    // numbers, labelled as sample data, with the current car, track and weather.
-    RunResult next = MakeSampleRun();
-    next.sample_data = true;
+    // Until the physics engine is connected, runs come from the sample model:
+    // the track's real reference lap adjusted for this car, labelled as
+    // sample data.
+    RunResult next;
+    std::string why_not;
+    if (!MakeModelRun(track, vehicle, weather, &next, &why_not)) {
+        ShowToast(why_not, 5.0);
+        return;
+    }
     next.saved = false;
     next.run_id = 0;
     next.engine_version = storage::kSampleEngineVersion;
-    next.vehicle_name = vehicle.name;
-    next.track_name = track.name;
-    next.weather_preset = WeatherPresetName(weather.preset);
-    next.air_c = weather.air_c;
-    next.track_c = weather.track_c;
-
-    // Keep only results for segments this track has.
-    next.sections.erase(
-        std::remove_if(
-            next.sections.begin(),
-            next.sections.end(),
-            [&](const SectionResult& s) {
-                return std::none_of(
-                    track.segments.begin(),
-                    track.segments.end(),
-                    [&](const Segment& g) { return g.seq == s.seq; });
-            }),
-        next.sections.end());
 
     // Deltas against the reference run from Settings, if there is one.
     next.reference_run_id = 0;
@@ -284,7 +464,17 @@ void App::RunSimulation() {
         s.delta_s = 0.0F;
     }
     next.telemetry.reference_speed_kmh = next.telemetry.speed_kmh;
-    if (const RunSummary* ref = PickReference(*this)) {
+    next.reference_is_pole = false;
+    if (prefs.reference_lap == 0) {
+        CompareWithPole(TrackFor(next.track_name), next);
+        // The latest run on this track stays the Compare shortcut.
+        for (const RunSummary& r : history) {
+            if (r.track_name == next.track_name) {
+                next.reference_run_id = r.run_id;
+                break;
+            }
+        }
+    } else if (const RunSummary* ref = PickReference(*this)) {
         next.reference_run_id = ref->run_id;
         next.lap_delta_s = next.lap_time_s - ref->lap_time_s;
         for (int i = 0; i < 3; ++i) {
@@ -386,6 +576,11 @@ void App::OpenRun(int run_id) {
         if (loaded.telemetry.reference_speed_kmh.size() !=
             loaded.telemetry.speed_kmh.size()) {
             loaded.telemetry.reference_speed_kmh = loaded.telemetry.speed_kmh;
+        }
+        // Saved deltas are against whatever was the reference then; with the
+        // pole lap as reference, recompute them against it.
+        if (prefs.reference_lap == 0) {
+            CompareWithPole(TrackFor(loaded.track_name), loaded);
         }
         run = loaded;
         run_car = full->value("car_snapshot", json());
@@ -682,8 +877,16 @@ void App::SetDatabaseFolder(const std::string& folder) {
 }
 
 // Called from App::Init before the rest of startup reads prefs.
+// The bundled first built-in track, for when there is no database to load from.
+Track BundledDefaultTrack(const std::string& base_directory) {
+    const json course = ReadDefaultFile(base_directory, (std::string("tracks/") + kBuiltInTracks[0]).c_str());
+    return course.is_object() ? storage::TrackFromJson(course) : Track{};
+}
+
 void LoadStoredPreferences(App& app) {
     LoadConfig(app.prefs);
+    app.track = BundledDefaultTrack(app.base_directory);
+    app.saved_track = app.track;
     if (!app.OpenDatabase()) {
         app.toast = "Couldn't open the database (" + app.db_error +
             "). Runs won't be saved until it's fixed in Settings.";
@@ -697,8 +900,21 @@ void LoadStoredPreferences(App& app) {
     } catch (const std::exception&) {
     }
     app.RefreshHistory();
+    // Start on the latest run's track, else the first built-in track.
+    std::string start_track =
+        app.history.empty() ? std::string() : app.history.front().track_name;
+    if (start_track.empty() || !app.db->LoadCourse(start_track)) {
+        start_track.clear();
+        for (const apex::db::CourseRow& c : app.saved_courses) {
+            if (c.name == "Monza" || start_track.empty()) {
+                start_track = c.name;
+            }
+        }
+    }
+    if (!start_track.empty()) {
+        app.SelectTrack(start_track);
+    }
     if (!app.history.empty()) {
-        // Show the latest saved run instead of the built-in sample.
         app.OpenRun(app.history.front().run_id);
         app.screen = Screen::Start;
     }

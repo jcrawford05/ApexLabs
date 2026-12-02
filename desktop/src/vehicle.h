@@ -31,6 +31,7 @@ struct Vehicle {
     float front_ride_height_mm = 31.0F;
     float floor_load_pct = 62.0F;
     float drag_area_m2 = 1.10F;
+    std::string aero_name = "Low Downforce Package";
 
     // Tires
     float pressure_front_psi = 22.5F;

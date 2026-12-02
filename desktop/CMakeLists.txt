@@ -72,8 +72,7 @@ add_executable(apex_lab_desktop
   src/app_storage.cpp
   src/main.cpp
   src/run_result.cpp
-  src/sample_history.cpp
-  src/sample_telemetry.cpp
+  src/sample_model.cpp
   src/screens/car_setup_screen.cpp
   src/screens/compare_screen.cpp
   src/screens/import_export_screen.cpp
@@ -113,5 +112,10 @@ add_custom_command(TARGET apex_lab_desktop POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy
           ${CMAKE_CURRENT_SOURCE_DIR}/../database/schema.sql
           ${CMAKE_CURRENT_SOURCE_DIR}/../database/data/tire_catalog.json
+          ${CMAKE_CURRENT_SOURCE_DIR}/../database/data/sample_vehicle.json
+          ${CMAKE_CURRENT_SOURCE_DIR}/../database/data/sample_cars.json
           $<TARGET_FILE_DIR:apex_lab_desktop>/assets/database/
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+          ${CMAKE_CURRENT_SOURCE_DIR}/../database/data/tracks
+          $<TARGET_FILE_DIR:apex_lab_desktop>/assets/database/tracks
   COMMENT "Copying Apex Lab desktop assets")

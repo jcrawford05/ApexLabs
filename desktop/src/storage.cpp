@@ -14,7 +14,6 @@ namespace storage {
 namespace {
 
 // Part names for components the Vehicle struct doesn't name itself.
-constexpr const char* kAeroPackageName = "Low Downforce Package";
 constexpr const char* kChassisName = "Standard Monocoque";
 
 float Num(const json& j, const char* key, float fallback) {
@@ -107,7 +106,7 @@ json VehicleToJson(const Vehicle& v, const std::string& regulation) {
         {"components",
          {
              {"aero",
-              {{"name", kAeroPackageName},
+              {{"name", v.aero_name},
                {"mass_kg", v.aero_mass_kg},
                {"properties", {{"drag_area_m2", v.drag_area_m2}}}}},
              {"engine",
@@ -157,6 +156,7 @@ Vehicle VehicleFromJson(const json& car) {
     const json brakes = parts.value("brakes", json::object());
     const json no_props = json::object();
 
+    v.aero_name = Str(aero, "name", v.aero_name);
     v.aero_mass_kg = Num(aero, "mass_kg", v.aero_mass_kg);
     v.drag_area_m2 = Num(aero.value("properties", no_props), "drag_area_m2", v.drag_area_m2);
 
@@ -197,16 +197,57 @@ json TrackToJson(const Track& track) {
         };
         if (s.type == SegmentType::Corner) {
             seg["radius_m"] = s.radius_m;
+            if (!s.direction.empty()) {
+                seg["direction"] = s.direction;
+            }
+        }
+        if (s.has_elevation) {
+            seg["elevation_start_m"] = s.elevation_start_m;
+            seg["elevation_end_m"] = s.elevation_end_m;
         }
         segments.push_back(seg);
     }
-    return {
+    json out = {
         {"schema_version", 1},
         {"name", track.name},
-        {"country", nullptr},
-        {"openf1_circuit_key", nullptr},
+        {"country", track.country.empty() ? json() : json(track.country)},
+        {"openf1_circuit_key",
+         track.openf1_circuit_key >= 0 ? json(track.openf1_circuit_key) : json()},
         {"segments", segments},
     };
+    if (!track.source.empty()) {
+        out["source"] = track.source;
+    }
+    if (!track.geometry.empty()) {
+        json points = json::array();
+        for (const TrackPoint& p : track.geometry) {
+            points.push_back({p.x, p.y, p.z});
+        }
+        out["geometry"] = {{"step_m", track.geometry_step_m}, {"points", points}};
+    }
+    const ReferenceLap& ref = track.reference;
+    if (ref.lap_time_s > 0.0F) {
+        json trace = json::array();
+        for (const ReferenceLap::Sample& t : ref.telemetry) {
+            trace.push_back({
+                {"distance_m", t.distance_m},
+                {"speed_kmh", t.speed_kmh},
+                {"throttle_pct", t.throttle_pct},
+                {"brake", t.brake ? 1 : 0},
+                {"gear", t.gear},
+            });
+        }
+        out["reference_lap"] = {
+            {"source", ref.source},
+            {"driver_number", ref.driver_number},
+            {"lap_time_s", ref.lap_time_s},
+            {"sector_times_s",
+             {ref.sector_times_s[0], ref.sector_times_s[1], ref.sector_times_s[2]}},
+            {"section_times_s", ref.section_times_s},
+            {"telemetry", trace},
+        };
+    }
+    return out;
 }
 
 Track TrackFromJson(const json& course) {
@@ -221,7 +262,56 @@ Track TrackFromJson(const json& course) {
         seg.sector = s.value("sector", 1);
         seg.length_m = Num(s, "length_m", 0.0F);
         seg.radius_m = Num(s, "radius_m", 0.0F);
+        seg.direction = Str(s, "direction", "");
+        seg.has_elevation = s.contains("elevation_start_m") &&
+            s["elevation_start_m"].is_number();
+        seg.elevation_start_m = Num(s, "elevation_start_m", 0.0F);
+        seg.elevation_end_m = Num(s, "elevation_end_m", seg.elevation_start_m);
         track.segments.push_back(seg);
+    }
+    track.country = Str(course, "country", "");
+    track.source = Str(course, "source", "");
+    track.openf1_circuit_key =
+        course.contains("openf1_circuit_key") && course["openf1_circuit_key"].is_number()
+        ? course["openf1_circuit_key"].get<int>()
+        : -1;
+
+    const json geometry = course.value("geometry", json::object());
+    if (geometry.is_object()) {
+        track.geometry_step_m = Num(geometry, "step_m", 0.0F);
+        for (const json& p : geometry.value("points", json::array())) {
+            if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) {
+                TrackPoint point;
+                point.x = p[0].get<float>();
+                point.y = p[1].get<float>();
+                point.z = p.size() > 2 && p[2].is_number() ? p[2].get<float>() : 0.0F;
+                track.geometry.push_back(point);
+            }
+        }
+    }
+
+    const json ref = course.value("reference_lap", json::object());
+    if (ref.is_object() && ref.contains("lap_time_s")) {
+        ReferenceLap& lap = track.reference;
+        lap.source = Str(ref, "source", "");
+        lap.driver_number = ref.value("driver_number", 0);
+        lap.lap_time_s = Num(ref, "lap_time_s", 0.0F);
+        const json sectors = ref.value("sector_times_s", json::array());
+        for (size_t i = 0; i < 3 && i < sectors.size(); ++i) {
+            lap.sector_times_s[i] = sectors[i].is_number() ? sectors[i].get<float>() : 0.0F;
+        }
+        for (const json& t : ref.value("section_times_s", json::array())) {
+            lap.section_times_s.push_back(t.is_number() ? t.get<float>() : 0.0F);
+        }
+        for (const json& t : ref.value("telemetry", json::array())) {
+            ReferenceLap::Sample sample;
+            sample.distance_m = Num(t, "distance_m", 0.0F);
+            sample.speed_kmh = Num(t, "speed_kmh", 0.0F);
+            sample.throttle_pct = Num(t, "throttle_pct", 0.0F);
+            sample.brake = Num(t, "brake", 0.0F) > 0.0F;
+            sample.gear = static_cast<int>(Num(t, "gear", 0.0F));
+            lap.telemetry.push_back(sample);
+        }
     }
     return track;
 }
@@ -388,6 +478,7 @@ RunSummary SummaryFromRunJson(const json& j) {
     if (j.contains("car_snapshot") && j["car_snapshot"].is_object() &&
         j["car_snapshot"].contains("components")) {
         s.setup = apex::db::Database::SetupLabels(j["car_snapshot"]);
+        s.car_snapshot = j["car_snapshot"].dump();
     } else {
         s.setup = {{"Car", s.vehicle_name}};
     }

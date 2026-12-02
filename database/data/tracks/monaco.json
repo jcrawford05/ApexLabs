@@ -1,0 +1,3969 @@
+{
+ "schema_version": 1,
+ "name": "Monaco",
+ "country": "Monaco",
+ "openf1_circuit_key": 22,
+ "source": "openf1",
+ "length_m": 3337.0,
+ "segments": [
+  {
+   "seq": 1,
+   "type": "straight",
+   "sector": 1,
+   "length_m": 100,
+   "name": "Main straight",
+   "elevation_start_m": 2.5,
+   "elevation_end_m": 3.5,
+   "min_speed_kmh": 270
+  },
+  {
+   "seq": 2,
+   "type": "braking",
+   "sector": 1,
+   "length_m": 85,
+   "name": "Sainte Devote braking",
+   "elevation_start_m": 3.5,
+   "elevation_end_m": 6.0,
+   "min_speed_kmh": 125
+  },
+  {
+   "seq": 3,
+   "type": "corner",
+   "sector": 1,
+   "length_m": 50,
+   "name": "Sainte Devote",
+   "radius_m": 47.6,
+   "direction": "right",
+   "elevation_start_m": 6.0,
+   "elevation_end_m": 8.5,
+   "min_speed_kmh": 117
+  },
+  {
+   "seq": 4,
+   "type": "straight",
+   "sector": 1,
+   "length_m": 402,
+   "name": "Run to Massenet",
+   "elevation_start_m": 8.5,
+   "elevation_end_m": 38.3,
+   "min_speed_kmh": 151
+  },
+  {
+   "seq": 5,
+   "type": "braking",
+   "sector": 1,
+   "length_m": 88,
+   "name": "Massenet braking",
+   "elevation_start_m": 38.3,
+   "elevation_end_m": 39.0,
+   "min_speed_kmh": 199
+  },
+  {
+   "seq": 6,
+   "type": "corner",
+   "sector": 1,
+   "length_m": 112,
+   "name": "Massenet",
+   "radius_m": 68.1,
+   "direction": "left",
+   "elevation_start_m": 39.0,
+   "elevation_end_m": 40.8,
+   "min_speed_kmh": 171
+  },
+  {
+   "seq": 7,
+   "type": "braking",
+   "sector": 1,
+   "length_m": 37,
+   "name": "Casino braking",
+   "elevation_start_m": 40.8,
+   "elevation_end_m": 41.1,
+   "min_speed_kmh": 163
+  },
+  {
+   "seq": 8,
+   "type": "corner",
+   "sector": 1,
+   "length_m": 72,
+   "name": "Casino",
+   "radius_m": 50.6,
+   "direction": "right",
+   "elevation_start_m": 41.1,
+   "elevation_end_m": 38.5,
+   "min_speed_kmh": 148
+  },
+  {
+   "seq": 9,
+   "type": "straight",
+   "sector": 1,
+   "length_m": 88,
+   "name": "Run to Mirabeau",
+   "elevation_start_m": 38.5,
+   "elevation_end_m": 32.2,
+   "min_speed_kmh": 192
+  },
+  {
+   "seq": 10,
+   "type": "braking",
+   "sector": 2,
+   "length_m": 78,
+   "name": "Mirabeau braking",
+   "elevation_start_m": 32.2,
+   "elevation_end_m": 26.4,
+   "min_speed_kmh": 85
+  },
+  {
+   "seq": 11,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 45,
+   "name": "Mirabeau",
+   "radius_m": 27.0,
+   "direction": "right",
+   "elevation_start_m": 26.4,
+   "elevation_end_m": 23.0,
+   "min_speed_kmh": 76
+  },
+  {
+   "seq": 12,
+   "type": "straight",
+   "sector": 2,
+   "length_m": 39,
+   "name": "Run to Grand Hotel Hairpin",
+   "elevation_start_m": 23.0,
+   "elevation_end_m": 20.3,
+   "min_speed_kmh": 136
+  },
+  {
+   "seq": 13,
+   "type": "braking",
+   "sector": 2,
+   "length_m": 46,
+   "name": "Grand Hotel Hairpin braking",
+   "elevation_start_m": 20.3,
+   "elevation_end_m": 17.6,
+   "min_speed_kmh": 61
+  },
+  {
+   "seq": 14,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 54,
+   "name": "Grand Hotel Hairpin",
+   "radius_m": 16.5,
+   "direction": "left",
+   "elevation_start_m": 17.6,
+   "elevation_end_m": 13.6,
+   "min_speed_kmh": 46
+  },
+  {
+   "seq": 15,
+   "type": "braking",
+   "sector": 2,
+   "length_m": 21,
+   "name": "Portier braking",
+   "elevation_start_m": 13.6,
+   "elevation_end_m": 12.1,
+   "min_speed_kmh": 85
+  },
+  {
+   "seq": 16,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 150,
+   "name": "Portier",
+   "radius_m": 29.8,
+   "direction": "right",
+   "elevation_start_m": 12.1,
+   "elevation_end_m": 6.7,
+   "min_speed_kmh": 83
+  },
+  {
+   "seq": 17,
+   "type": "straight",
+   "sector": 2,
+   "length_m": 195,
+   "name": "Run to Tunnel",
+   "elevation_start_m": 6.7,
+   "elevation_end_m": 6.4,
+   "min_speed_kmh": 155
+  },
+  {
+   "seq": 18,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 110,
+   "name": "Tunnel",
+   "radius_m": 139.7,
+   "direction": "right",
+   "elevation_start_m": 6.4,
+   "elevation_end_m": 6.4,
+   "min_speed_kmh": 254
+  },
+  {
+   "seq": 19,
+   "type": "straight",
+   "sector": 2,
+   "length_m": 221,
+   "name": "Run to Nouvelle Chicane 1",
+   "elevation_start_m": 6.4,
+   "elevation_end_m": 4.9,
+   "min_speed_kmh": 270
+  },
+  {
+   "seq": 20,
+   "type": "braking",
+   "sector": 2,
+   "length_m": 69,
+   "name": "Nouvelle Chicane 1 braking",
+   "elevation_start_m": 4.9,
+   "elevation_end_m": 2.2,
+   "min_speed_kmh": 133
+  },
+  {
+   "seq": 21,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 25,
+   "name": "Nouvelle Chicane 1",
+   "radius_m": 68.1,
+   "direction": "left",
+   "elevation_start_m": 2.2,
+   "elevation_end_m": 1.7,
+   "min_speed_kmh": 106
+  },
+  {
+   "seq": 22,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 50,
+   "name": "Nouvelle Chicane 2",
+   "radius_m": 49.8,
+   "direction": "right",
+   "elevation_start_m": 1.7,
+   "elevation_end_m": 1.2,
+   "min_speed_kmh": 70
+  },
+  {
+   "seq": 23,
+   "type": "straight",
+   "sector": 2,
+   "length_m": 185,
+   "name": "Run to Tabac",
+   "elevation_start_m": 1.2,
+   "elevation_end_m": 1.2,
+   "min_speed_kmh": 117
+  },
+  {
+   "seq": 24,
+   "type": "braking",
+   "sector": 2,
+   "length_m": 30,
+   "name": "Tabac braking",
+   "elevation_start_m": 1.2,
+   "elevation_end_m": 1.1,
+   "min_speed_kmh": 201
+  },
+  {
+   "seq": 25,
+   "type": "corner",
+   "sector": 2,
+   "length_m": 175,
+   "name": "Tabac",
+   "radius_m": 67.3,
+   "direction": "left",
+   "elevation_start_m": 1.1,
+   "elevation_end_m": 0.3,
+   "min_speed_kmh": 179
+  },
+  {
+   "seq": 26,
+   "type": "straight",
+   "sector": 3,
+   "length_m": 125,
+   "name": "Run to Swimming Pool 1",
+   "elevation_start_m": 0.3,
+   "elevation_end_m": 0.2,
+   "min_speed_kmh": 177
+  },
+  {
+   "seq": 27,
+   "type": "braking",
+   "sector": 3,
+   "length_m": 20,
+   "name": "Swimming Pool 1 braking",
+   "elevation_start_m": 0.2,
+   "elevation_end_m": 0.2,
+   "min_speed_kmh": 159
+  },
+  {
+   "seq": 28,
+   "type": "corner",
+   "sector": 3,
+   "length_m": 20,
+   "name": "Swimming Pool 1",
+   "radius_m": 86.0,
+   "direction": "right",
+   "elevation_start_m": 0.2,
+   "elevation_end_m": 0.1,
+   "min_speed_kmh": 144
+  },
+  {
+   "seq": 29,
+   "type": "straight",
+   "sector": 3,
+   "length_m": 25,
+   "name": "Run to Swimming Pool 2",
+   "elevation_start_m": 0.1,
+   "elevation_end_m": 0.1,
+   "min_speed_kmh": 139
+  },
+  {
+   "seq": 30,
+   "type": "corner",
+   "sector": 3,
+   "length_m": 140,
+   "name": "Swimming Pool 2",
+   "radius_m": 64.7,
+   "direction": "left",
+   "elevation_start_m": 0.1,
+   "elevation_end_m": 0.3,
+   "min_speed_kmh": 131
+  },
+  {
+   "seq": 31,
+   "type": "corner",
+   "sector": 3,
+   "length_m": 170,
+   "name": "Rascasse",
+   "radius_m": 25.3,
+   "direction": "right",
+   "elevation_start_m": 0.3,
+   "elevation_end_m": 3.2,
+   "min_speed_kmh": 61
+  },
+  {
+   "seq": 32,
+   "type": "straight",
+   "sector": 3,
+   "length_m": 310,
+   "name": "Run to the line",
+   "elevation_start_m": 3.2,
+   "elevation_end_m": 2.5,
+   "min_speed_kmh": 125
+  }
+ ],
+ "geometry": {
+  "step_m": 10.006,
+  "points": [
+   [
+    0.6,
+    329.7,
+    2.5
+   ],
+   [
+    0.2,
+    339.3,
+    2.5
+   ],
+   [
+    0.0,
+    349.1,
+    2.5
+   ],
+   [
+    0.2,
+    359.1,
+    2.6
+   ],
+   [
+    0.7,
+    369.0,
+    2.6
+   ],
+   [
+    1.3,
+    378.6,
+    2.7
+   ],
+   [
+    2.0,
+    388.3,
+    2.8
+   ],
+   [
+    3.0,
+    398.1,
+    2.9
+   ],
+   [
+    4.1,
+    408.1,
+    3.1
+   ],
+   [
+    5.5,
+    418.2,
+    3.3
+   ],
+   [
+    7.2,
+    428.3,
+    3.5
+   ],
+   [
+    9.2,
+    438.7,
+    3.8
+   ],
+   [
+    11.5,
+    449.0,
+    4.1
+   ],
+   [
+    13.8,
+    458.7,
+    4.3
+   ],
+   [
+    16.1,
+    467.5,
+    4.6
+   ],
+   [
+    18.4,
+    475.7,
+    4.9
+   ],
+   [
+    21.1,
+    483.9,
+    5.2
+   ],
+   [
+    24.6,
+    492.2,
+    5.5
+   ],
+   [
+    29.5,
+    499.8,
+    5.8
+   ],
+   [
+    36.3,
+    506.0,
+    6.2
+   ],
+   [
+    44.5,
+    510.2,
+    6.6
+   ],
+   [
+    54.4,
+    512.7,
+    7.1
+   ],
+   [
+    64.6,
+    514.3,
+    7.6
+   ],
+   [
+    73.6,
+    515.3,
+    8.2
+   ],
+   [
+    82.9,
+    516.2,
+    8.9
+   ],
+   [
+    93.4,
+    517.2,
+    9.6
+   ],
+   [
+    103.3,
+    518.3,
+    10.3
+   ],
+   [
+    112.9,
+    519.6,
+    11.1
+   ],
+   [
+    123.6,
+    521.5,
+    12.0
+   ],
+   [
+    134.1,
+    523.5,
+    12.8
+   ],
+   [
+    143.3,
+    525.4,
+    13.7
+   ],
+   [
+    152.2,
+    527.6,
+    14.5
+   ],
+   [
+    162.8,
+    530.2,
+    15.4
+   ],
+   [
+    174.4,
+    533.0,
+    16.3
+   ],
+   [
+    183.9,
+    535.4,
+    17.1
+   ],
+   [
+    191.5,
+    537.3,
+    18.0
+   ],
+   [
+    199.3,
+    539.3,
+    18.9
+   ],
+   [
+    208.3,
+    541.6,
+    19.8
+   ],
+   [
+    218.2,
+    544.1,
+    20.6
+   ],
+   [
+    228.7,
+    546.8,
+    21.5
+   ],
+   [
+    239.1,
+    549.2,
+    22.5
+   ],
+   [
+    248.9,
+    551.1,
+    23.4
+   ],
+   [
+    258.7,
+    552.5,
+    24.3
+   ],
+   [
+    268.6,
+    553.7,
+    25.2
+   ],
+   [
+    278.3,
+    554.7,
+    26.2
+   ],
+   [
+    288.3,
+    555.8,
+    27.1
+   ],
+   [
+    298.9,
+    557.7,
+    28.0
+   ],
+   [
+    309.8,
+    560.4,
+    28.9
+   ],
+   [
+    319.5,
+    563.7,
+    29.8
+   ],
+   [
+    327.8,
+    567.2,
+    30.7
+   ],
+   [
+    336.8,
+    571.5,
+    31.5
+   ],
+   [
+    347.5,
+    576.8,
+    32.3
+   ],
+   [
+    357.8,
+    581.9,
+    33.0
+   ],
+   [
+    365.6,
+    585.5,
+    33.7
+   ],
+   [
+    372.2,
+    588.2,
+    34.4
+   ],
+   [
+    379.9,
+    591.0,
+    35.0
+   ],
+   [
+    388.9,
+    593.8,
+    35.7
+   ],
+   [
+    398.4,
+    596.4,
+    36.2
+   ],
+   [
+    408.2,
+    598.6,
+    36.7
+   ],
+   [
+    418.9,
+    600.4,
+    37.2
+   ],
+   [
+    431.3,
+    602.2,
+    37.6
+   ],
+   [
+    443.4,
+    603.7,
+    37.9
+   ],
+   [
+    452.2,
+    604.8,
+    38.1
+   ],
+   [
+    459.5,
+    606.0,
+    38.2
+   ],
+   [
+    468.8,
+    608.0,
+    38.4
+   ],
+   [
+    480.4,
+    611.0,
+    38.4
+   ],
+   [
+    491.1,
+    614.0,
+    38.5
+   ],
+   [
+    498.6,
+    616.7,
+    38.5
+   ],
+   [
+    504.3,
+    619.7,
+    38.6
+   ],
+   [
+    510.6,
+    623.9,
+    38.7
+   ],
+   [
+    517.8,
+    629.6,
+    38.7
+   ],
+   [
+    524.6,
+    636.3,
+    38.8
+   ],
+   [
+    530.5,
+    643.8,
+    38.9
+   ],
+   [
+    535.2,
+    652.6,
+    39.1
+   ],
+   [
+    538.7,
+    662.9,
+    39.2
+   ],
+   [
+    540.7,
+    672.5,
+    39.4
+   ],
+   [
+    541.2,
+    680.5,
+    39.5
+   ],
+   [
+    540.7,
+    688.6,
+    39.7
+   ],
+   [
+    539.0,
+    697.7,
+    39.9
+   ],
+   [
+    536.3,
+    707.1,
+    40.1
+   ],
+   [
+    532.6,
+    715.9,
+    40.3
+   ],
+   [
+    527.6,
+    724.8,
+    40.5
+   ],
+   [
+    521.2,
+    734.4,
+    40.6
+   ],
+   [
+    514.6,
+    743.3,
+    40.8
+   ],
+   [
+    508.8,
+    750.9,
+    40.9
+   ],
+   [
+    502.9,
+    759.1,
+    41.0
+   ],
+   [
+    497.7,
+    767.5,
+    41.1
+   ],
+   [
+    494.8,
+    774.9,
+    41.1
+   ],
+   [
+    494.0,
+    782.9,
+    41.1
+   ],
+   [
+    495.3,
+    792.8,
+    41.0
+   ],
+   [
+    498.2,
+    802.6,
+    40.8
+   ],
+   [
+    501.9,
+    811.0,
+    40.5
+   ],
+   [
+    506.3,
+    818.5,
+    40.0
+   ],
+   [
+    511.7,
+    826.2,
+    39.5
+   ],
+   [
+    518.0,
+    834.2,
+    38.9
+   ],
+   [
+    525.1,
+    842.5,
+    38.2
+   ],
+   [
+    532.8,
+    851.1,
+    37.5
+   ],
+   [
+    539.7,
+    859.0,
+    36.7
+   ],
+   [
+    545.8,
+    866.7,
+    36.0
+   ],
+   [
+    552.3,
+    875.6,
+    35.2
+   ],
+   [
+    558.5,
+    884.3,
+    34.4
+   ],
+   [
+    563.6,
+    891.7,
+    33.7
+   ],
+   [
+    568.6,
+    899.0,
+    32.9
+   ],
+   [
+    574.4,
+    907.0,
+    32.2
+   ],
+   [
+    580.4,
+    915.0,
+    31.4
+   ],
+   [
+    586.4,
+    922.6,
+    30.7
+   ],
+   [
+    592.5,
+    930.0,
+    30.0
+   ],
+   [
+    598.8,
+    937.2,
+    29.3
+   ],
+   [
+    605.4,
+    944.1,
+    28.6
+   ],
+   [
+    612.2,
+    949.9,
+    27.9
+   ],
+   [
+    619.3,
+    953.0,
+    27.1
+   ],
+   [
+    627.4,
+    952.6,
+    26.4
+   ],
+   [
+    635.5,
+    948.3,
+    25.6
+   ],
+   [
+    641.7,
+    940.6,
+    24.9
+   ],
+   [
+    645.9,
+    930.9,
+    24.1
+   ],
+   [
+    648.9,
+    921.5,
+    23.3
+   ],
+   [
+    651.8,
+    912.3,
+    22.6
+   ],
+   [
+    655.6,
+    901.9,
+    21.9
+   ],
+   [
+    659.8,
+    891.9,
+    21.2
+   ],
+   [
+    663.4,
+    884.6,
+    20.6
+   ],
+   [
+    666.4,
+    879.4,
+    20.0
+   ],
+   [
+    670.1,
+    874.5,
+    19.4
+   ],
+   [
+    675.8,
+    869.2,
+    18.8
+   ],
+   [
+    683.0,
+    865.6,
+    18.2
+   ],
+   [
+    689.2,
+    866.4,
+    17.6
+   ],
+   [
+    691.9,
+    872.3,
+    16.9
+   ],
+   [
+    690.3,
+    880.8,
+    16.2
+   ],
+   [
+    685.6,
+    889.2,
+    15.5
+   ],
+   [
+    679.6,
+    896.8,
+    14.8
+   ],
+   [
+    673.4,
+    904.4,
+    14.0
+   ],
+   [
+    668.7,
+    912.6,
+    13.3
+   ],
+   [
+    667.0,
+    921.4,
+    12.5
+   ],
+   [
+    668.9,
+    929.7,
+    11.7
+   ],
+   [
+    674.8,
+    937.2,
+    11.0
+   ],
+   [
+    683.8,
+    943.7,
+    10.3
+   ],
+   [
+    693.5,
+    948.9,
+    9.6
+   ],
+   [
+    702.5,
+    952.6,
+    8.9
+   ],
+   [
+    711.8,
+    955.5,
+    8.4
+   ],
+   [
+    721.2,
+    957.2,
+    7.9
+   ],
+   [
+    730.1,
+    956.5,
+    7.6
+   ],
+   [
+    737.9,
+    952.9,
+    7.3
+   ],
+   [
+    743.3,
+    946.5,
+    7.1
+   ],
+   [
+    746.6,
+    937.6,
+    6.9
+   ],
+   [
+    748.4,
+    927.9,
+    6.8
+   ],
+   [
+    749.0,
+    918.2,
+    6.8
+   ],
+   [
+    748.8,
+    908.1,
+    6.7
+   ],
+   [
+    748.2,
+    898.5,
+    6.7
+   ],
+   [
+    747.3,
+    889.3,
+    6.6
+   ],
+   [
+    746.2,
+    879.6,
+    6.6
+   ],
+   [
+    745.0,
+    869.7,
+    6.6
+   ],
+   [
+    743.9,
+    859.8,
+    6.6
+   ],
+   [
+    742.9,
+    849.9,
+    6.5
+   ],
+   [
+    741.8,
+    840.0,
+    6.5
+   ],
+   [
+    740.8,
+    830.1,
+    6.5
+   ],
+   [
+    739.6,
+    820.2,
+    6.5
+   ],
+   [
+    738.0,
+    809.9,
+    6.5
+   ],
+   [
+    735.6,
+    798.4,
+    6.4
+   ],
+   [
+    732.8,
+    786.9,
+    6.4
+   ],
+   [
+    730.3,
+    777.8,
+    6.4
+   ],
+   [
+    727.9,
+    770.5,
+    6.4
+   ],
+   [
+    725.2,
+    762.5,
+    6.4
+   ],
+   [
+    721.9,
+    753.3,
+    6.4
+   ],
+   [
+    717.9,
+    743.0,
+    6.4
+   ],
+   [
+    713.1,
+    731.2,
+    6.4
+   ],
+   [
+    708.5,
+    720.2,
+    6.4
+   ],
+   [
+    704.9,
+    711.8,
+    6.3
+   ],
+   [
+    701.7,
+    704.9,
+    6.4
+   ],
+   [
+    698.3,
+    697.9,
+    6.4
+   ],
+   [
+    693.9,
+    689.7,
+    6.4
+   ],
+   [
+    687.5,
+    679.8,
+    6.4
+   ],
+   [
+    679.1,
+    668.5,
+    6.4
+   ],
+   [
+    670.4,
+    658.1,
+    6.4
+   ],
+   [
+    663.3,
+    650.7,
+    6.4
+   ],
+   [
+    657.4,
+    645.6,
+    6.4
+   ],
+   [
+    651.5,
+    641.2,
+    6.4
+   ],
+   [
+    644.8,
+    636.7,
+    6.4
+   ],
+   [
+    636.9,
+    632.1,
+    6.4
+   ],
+   [
+    628.0,
+    627.4,
+    6.4
+   ],
+   [
+    617.8,
+    622.4,
+    6.3
+   ],
+   [
+    607.1,
+    617.3,
+    6.3
+   ],
+   [
+    597.7,
+    612.8,
+    6.3
+   ],
+   [
+    589.7,
+    608.9,
+    6.3
+   ],
+   [
+    582.3,
+    605.2,
+    6.3
+   ],
+   [
+    574.6,
+    601.4,
+    6.3
+   ],
+   [
+    566.4,
+    597.2,
+    6.3
+   ],
+   [
+    556.9,
+    592.4,
+    6.3
+   ],
+   [
+    545.9,
+    586.9,
+    6.4
+   ],
+   [
+    534.6,
+    581.5,
+    6.4
+   ],
+   [
+    525.2,
+    577.1,
+    6.4
+   ],
+   [
+    517.9,
+    573.8,
+    6.4
+   ],
+   [
+    511.1,
+    570.9,
+    6.4
+   ],
+   [
+    503.7,
+    567.9,
+    6.4
+   ],
+   [
+    495.2,
+    564.6,
+    6.4
+   ],
+   [
+    485.8,
+    561.3,
+    6.3
+   ],
+   [
+    476.2,
+    558.0,
+    6.2
+   ],
+   [
+    466.8,
+    555.0,
+    6.1
+   ],
+   [
+    457.6,
+    552.4,
+    5.8
+   ],
+   [
+    448.1,
+    550.1,
+    5.6
+   ],
+   [
+    438.3,
+    548.1,
+    5.2
+   ],
+   [
+    427.5,
+    546.2,
+    4.9
+   ],
+   [
+    415.6,
+    544.5,
+    4.5
+   ],
+   [
+    404.6,
+    543.1,
+    4.0
+   ],
+   [
+    396.4,
+    542.2,
+    3.6
+   ],
+   [
+    389.2,
+    541.5,
+    3.2
+   ],
+   [
+    381.2,
+    540.6,
+    2.9
+   ],
+   [
+    372.5,
+    539.4,
+    2.5
+   ],
+   [
+    364.1,
+    537.4,
+    2.2
+   ],
+   [
+    356.2,
+    533.4,
+    2.0
+   ],
+   [
+    349.5,
+    527.1,
+    1.7
+   ],
+   [
+    343.4,
+    520.3,
+    1.6
+   ],
+   [
+    336.5,
+    515.1,
+    1.4
+   ],
+   [
+    327.6,
+    512.7,
+    1.3
+   ],
+   [
+    317.9,
+    512.8,
+    1.3
+   ],
+   [
+    308.3,
+    514.1,
+    1.2
+   ],
+   [
+    297.9,
+    515.1,
+    1.2
+   ],
+   [
+    286.9,
+    515.2,
+    1.2
+   ],
+   [
+    277.1,
+    514.4,
+    1.2
+   ],
+   [
+    267.8,
+    513.1,
+    1.2
+   ],
+   [
+    258.1,
+    511.7,
+    1.2
+   ],
+   [
+    248.2,
+    510.2,
+    1.2
+   ],
+   [
+    238.2,
+    508.9,
+    1.2
+   ],
+   [
+    227.7,
+    507.6,
+    1.2
+   ],
+   [
+    216.3,
+    506.2,
+    1.2
+   ],
+   [
+    205.7,
+    504.9,
+    1.2
+   ],
+   [
+    196.5,
+    503.8,
+    1.2
+   ],
+   [
+    187.0,
+    502.8,
+    1.2
+   ],
+   [
+    175.7,
+    501.6,
+    1.2
+   ],
+   [
+    164.9,
+    500.5,
+    1.2
+   ],
+   [
+    156.4,
+    499.7,
+    1.2
+   ],
+   [
+    148.4,
+    499.0,
+    1.2
+   ],
+   [
+    138.6,
+    498.4,
+    1.2
+   ],
+   [
+    127.4,
+    497.6,
+    1.2
+   ],
+   [
+    116.9,
+    496.6,
+    1.2
+   ],
+   [
+    108.2,
+    495.2,
+    1.2
+   ],
+   [
+    100.1,
+    492.7,
+    1.2
+   ],
+   [
+    91.7,
+    488.5,
+    1.1
+   ],
+   [
+    84.3,
+    483.2,
+    1.0
+   ],
+   [
+    78.0,
+    476.7,
+    1.0
+   ],
+   [
+    71.6,
+    468.5,
+    0.9
+   ],
+   [
+    66.1,
+    460.3,
+    0.8
+   ],
+   [
+    61.9,
+    452.6,
+    0.7
+   ],
+   [
+    58.1,
+    443.7,
+    0.6
+   ],
+   [
+    54.4,
+    432.5,
+    0.6
+   ],
+   [
+    51.3,
+    421.4,
+    0.5
+   ],
+   [
+    49.4,
+    413.3,
+    0.5
+   ],
+   [
+    48.3,
+    406.4,
+    0.5
+   ],
+   [
+    47.3,
+    397.6,
+    0.4
+   ],
+   [
+    46.5,
+    386.1,
+    0.4
+   ],
+   [
+    46.2,
+    373.8,
+    0.4
+   ],
+   [
+    46.5,
+    363.3,
+    0.4
+   ],
+   [
+    47.6,
+    355.3,
+    0.4
+   ],
+   [
+    50.1,
+    348.3,
+    0.4
+   ],
+   [
+    54.9,
+    340.2,
+    0.3
+   ],
+   [
+    61.4,
+    330.3,
+    0.3
+   ],
+   [
+    67.3,
+    319.9,
+    0.3
+   ],
+   [
+    71.9,
+    310.1,
+    0.2
+   ],
+   [
+    75.3,
+    301.7,
+    0.2
+   ],
+   [
+    77.7,
+    295.2,
+    0.2
+   ],
+   [
+    79.5,
+    288.8,
+    0.2
+   ],
+   [
+    81.1,
+    281.0,
+    0.2
+   ],
+   [
+    83.0,
+    271.5,
+    0.2
+   ],
+   [
+    85.0,
+    260.4,
+    0.2
+   ],
+   [
+    87.1,
+    248.5,
+    0.2
+   ],
+   [
+    89.1,
+    236.8,
+    0.2
+   ],
+   [
+    90.9,
+    226.1,
+    0.2
+   ],
+   [
+    92.2,
+    216.0,
+    0.2
+   ],
+   [
+    92.8,
+    206.4,
+    0.2
+   ],
+   [
+    92.6,
+    197.1,
+    0.2
+   ],
+   [
+    91.0,
+    188.5,
+    0.1
+   ],
+   [
+    87.5,
+    180.3,
+    0.1
+   ],
+   [
+    82.6,
+    170.9,
+    0.1
+   ],
+   [
+    79.4,
+    160.9,
+    0.1
+   ],
+   [
+    78.9,
+    151.8,
+    0.0
+   ],
+   [
+    80.1,
+    143.7,
+    0.0
+   ],
+   [
+    82.4,
+    134.8,
+    0.0
+   ],
+   [
+    85.8,
+    124.3,
+    0.0
+   ],
+   [
+    89.5,
+    114.5,
+    0.0
+   ],
+   [
+    93.1,
+    106.6,
+    0.0
+   ],
+   [
+    97.1,
+    99.3,
+    0.0
+   ],
+   [
+    101.7,
+    91.8,
+    0.0
+   ],
+   [
+    107.0,
+    84.4,
+    0.0
+   ],
+   [
+    113.0,
+    77.0,
+    0.0
+   ],
+   [
+    119.8,
+    69.9,
+    0.1
+   ],
+   [
+    127.3,
+    63.5,
+    0.1
+   ],
+   [
+    135.7,
+    57.7,
+    0.2
+   ],
+   [
+    144.7,
+    52.4,
+    0.2
+   ],
+   [
+    152.9,
+    47.8,
+    0.3
+   ],
+   [
+    160.0,
+    43.4,
+    0.4
+   ],
+   [
+    166.5,
+    38.1,
+    0.6
+   ],
+   [
+    171.3,
+    31.5,
+    0.8
+   ],
+   [
+    172.8,
+    23.6,
+    1.0
+   ],
+   [
+    170.6,
+    15.1,
+    1.3
+   ],
+   [
+    164.9,
+    8.0,
+    1.6
+   ],
+   [
+    156.4,
+    3.6,
+    2.0
+   ],
+   [
+    145.6,
+    1.3,
+    2.4
+   ],
+   [
+    134.4,
+    0.2,
+    2.7
+   ],
+   [
+    124.6,
+    0.0,
+    3.0
+   ],
+   [
+    115.5,
+    0.7,
+    3.3
+   ],
+   [
+    106.8,
+    2.6,
+    3.4
+   ],
+   [
+    98.9,
+    6.6,
+    3.5
+   ],
+   [
+    92.7,
+    13.8,
+    3.5
+   ],
+   [
+    88.4,
+    23.5,
+    3.4
+   ],
+   [
+    85.3,
+    33.8,
+    3.2
+   ],
+   [
+    82.1,
+    43.7,
+    3.1
+   ],
+   [
+    78.4,
+    52.7,
+    3.0
+   ],
+   [
+    73.9,
+    60.7,
+    2.9
+   ],
+   [
+    68.7,
+    68.7,
+    2.8
+   ],
+   [
+    63.3,
+    76.8,
+    2.7
+   ],
+   [
+    57.9,
+    85.3,
+    2.7
+   ],
+   [
+    52.6,
+    94.7,
+    2.6
+   ],
+   [
+    47.5,
+    105.3,
+    2.6
+   ],
+   [
+    42.9,
+    116.5,
+    2.6
+   ],
+   [
+    39.1,
+    126.5,
+    2.5
+   ],
+   [
+    36.3,
+    134.6,
+    2.5
+   ],
+   [
+    34.0,
+    141.9,
+    2.5
+   ],
+   [
+    31.6,
+    149.9,
+    2.5
+   ],
+   [
+    29.0,
+    158.8,
+    2.5
+   ],
+   [
+    26.2,
+    168.4,
+    2.5
+   ],
+   [
+    23.5,
+    178.3,
+    2.5
+   ],
+   [
+    20.8,
+    188.3,
+    2.5
+   ],
+   [
+    17.9,
+    199.1,
+    2.5
+   ],
+   [
+    15.0,
+    210.6,
+    2.5
+   ],
+   [
+    12.6,
+    220.6,
+    2.5
+   ],
+   [
+    10.9,
+    228.5,
+    2.5
+   ],
+   [
+    9.4,
+    236.5,
+    2.5
+   ],
+   [
+    7.9,
+    245.7,
+    2.5
+   ],
+   [
+    6.5,
+    255.7,
+    2.5
+   ],
+   [
+    5.2,
+    266.4,
+    2.5
+   ],
+   [
+    4.1,
+    278.9,
+    2.5
+   ],
+   [
+    3.1,
+    291.6,
+    2.5
+   ],
+   [
+    2.4,
+    301.4,
+    2.5
+   ],
+   [
+    1.9,
+    308.9,
+    2.5
+   ],
+   [
+    1.4,
+    316.3,
+    2.5
+   ],
+   [
+    0.9,
+    325.0,
+    2.5
+   ]
+  ]
+ },
+ "reference_lap": {
+  "source": "OpenF1 2024 Monaco Qualifying, fastest lap",
+  "session_key": 9519,
+  "driver_number": 16,
+  "lap_number": 25,
+  "lap_time_s": 70.27,
+  "sector_times_s": [
+   18.386,
+   33.174,
+   18.71
+  ],
+  "section_times_s": [
+   1.252,
+   1.696,
+   1.413,
+   6.133,
+   1.353,
+   2.206,
+   0.762,
+   1.615,
+   1.52,
+   2.013,
+   1.843,
+   1.006,
+   1.827,
+   2.911,
+   0.799,
+   5.111,
+   3.255,
+   1.485,
+   2.789,
+   1.263,
+   0.834,
+   2.188,
+   3.556,
+   0.508,
+   3.001,
+   1.932,
+   0.427,
+   0.483,
+   0.645,
+   2.972,
+   6.519,
+   4.952
+  ],
+  "telemetry": [
+   {
+    "distance_m": 7.5,
+    "speed_kmh": 280,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 36.2,
+    "speed_kmh": 283,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 58.7,
+    "speed_kmh": 286,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 81.4,
+    "speed_kmh": 286,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 100.3,
+    "speed_kmh": 270,
+    "throttle_pct": 2,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 130.2,
+    "speed_kmh": 209,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 6
+   },
+   {
+    "distance_m": 143.6,
+    "speed_kmh": 186,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 6
+   },
+   {
+    "distance_m": 157.1,
+    "speed_kmh": 156,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 165.5,
+    "speed_kmh": 139,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 173.2,
+    "speed_kmh": 134,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 179.1,
+    "speed_kmh": 125,
+    "throttle_pct": 2,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 186.0,
+    "speed_kmh": 120,
+    "throttle_pct": 7,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 194.0,
+    "speed_kmh": 117,
+    "throttle_pct": 32,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 203.3,
+    "speed_kmh": 118,
+    "throttle_pct": 54,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 212.8,
+    "speed_kmh": 121,
+    "throttle_pct": 76,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 219.9,
+    "speed_kmh": 130,
+    "throttle_pct": 92,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 225.9,
+    "speed_kmh": 135,
+    "throttle_pct": 92,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 235.6,
+    "speed_kmh": 151,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 244.5,
+    "speed_kmh": 161,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 253.8,
+    "speed_kmh": 170,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 271.5,
+    "speed_kmh": 178,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 295.0,
+    "speed_kmh": 200,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 304.2,
+    "speed_kmh": 204,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 318.3,
+    "speed_kmh": 212,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 328.0,
+    "speed_kmh": 215,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 347.9,
+    "speed_kmh": 224,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 363.2,
+    "speed_kmh": 229,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 381.6,
+    "speed_kmh": 234,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 400.3,
+    "speed_kmh": 239,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 433.3,
+    "speed_kmh": 246,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 453.0,
+    "speed_kmh": 250,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 464.3,
+    "speed_kmh": 252,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 490.3,
+    "speed_kmh": 257,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 501.9,
+    "speed_kmh": 258,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 516.6,
+    "speed_kmh": 259,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 546.2,
+    "speed_kmh": 264,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 576.2,
+    "speed_kmh": 266,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 588.3,
+    "speed_kmh": 269,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 612.7,
+    "speed_kmh": 270,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 624.9,
+    "speed_kmh": 270,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 637.2,
+    "speed_kmh": 272,
+    "throttle_pct": 99,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 657.9,
+    "speed_kmh": 252,
+    "throttle_pct": 4,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 669.2,
+    "speed_kmh": 245,
+    "throttle_pct": 3,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 690.3,
+    "speed_kmh": 221,
+    "throttle_pct": 4,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 702.5,
+    "speed_kmh": 211,
+    "throttle_pct": 6,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 721.0,
+    "speed_kmh": 199,
+    "throttle_pct": 8,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 732.1,
+    "speed_kmh": 194,
+    "throttle_pct": 9,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 747.0,
+    "speed_kmh": 181,
+    "throttle_pct": 10,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 755.1,
+    "speed_kmh": 179,
+    "throttle_pct": 10,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 773.0,
+    "speed_kmh": 171,
+    "throttle_pct": 52,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 786.6,
+    "speed_kmh": 173,
+    "throttle_pct": 75,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 794.4,
+    "speed_kmh": 174,
+    "throttle_pct": 77,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 810.3,
+    "speed_kmh": 177,
+    "throttle_pct": 75,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 824.6,
+    "speed_kmh": 183,
+    "throttle_pct": 68,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 837.1,
+    "speed_kmh": 185,
+    "throttle_pct": 6,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 847.4,
+    "speed_kmh": 178,
+    "throttle_pct": 3,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 855.3,
+    "speed_kmh": 172,
+    "throttle_pct": 5,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 864.8,
+    "speed_kmh": 163,
+    "throttle_pct": 6,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 874.0,
+    "speed_kmh": 163,
+    "throttle_pct": 6,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 888.1,
+    "speed_kmh": 148,
+    "throttle_pct": 52,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 899.9,
+    "speed_kmh": 150,
+    "throttle_pct": 61,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 911.9,
+    "speed_kmh": 153,
+    "throttle_pct": 80,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 924.3,
+    "speed_kmh": 160,
+    "throttle_pct": 76,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 931.7,
+    "speed_kmh": 166,
+    "throttle_pct": 90,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 945.3,
+    "speed_kmh": 176,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 964.0,
+    "speed_kmh": 192,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 972.8,
+    "speed_kmh": 196,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 984.1,
+    "speed_kmh": 204,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 998.2,
+    "speed_kmh": 212,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1010.4,
+    "speed_kmh": 219,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1020.4,
+    "speed_kmh": 222,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1033.1,
+    "speed_kmh": 227,
+    "throttle_pct": 100,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 1052.4,
+    "speed_kmh": 200,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 1060.9,
+    "speed_kmh": 176,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 1078.4,
+    "speed_kmh": 134,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 1092.1,
+    "speed_kmh": 108,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1096.9,
+    "speed_kmh": 101,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1101.3,
+    "speed_kmh": 96,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1108.5,
+    "speed_kmh": 85,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1112.3,
+    "speed_kmh": 81,
+    "throttle_pct": 0,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1116.8,
+    "speed_kmh": 80,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1123.1,
+    "speed_kmh": 78,
+    "throttle_pct": 3,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1128.3,
+    "speed_kmh": 76,
+    "throttle_pct": 43,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1133.6,
+    "speed_kmh": 80,
+    "throttle_pct": 47,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1140.3,
+    "speed_kmh": 88,
+    "throttle_pct": 57,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1145.4,
+    "speed_kmh": 91,
+    "throttle_pct": 59,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1153.2,
+    "speed_kmh": 107,
+    "throttle_pct": 77,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1171.1,
+    "speed_kmh": 136,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1184.2,
+    "speed_kmh": 154,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 1194.5,
+    "speed_kmh": 149,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 1201.1,
+    "speed_kmh": 141,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 1214.9,
+    "speed_kmh": 104,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 1219.3,
+    "speed_kmh": 91,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1226.0,
+    "speed_kmh": 77,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1230.2,
+    "speed_kmh": 72,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1234.1,
+    "speed_kmh": 66,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1237.7,
+    "speed_kmh": 61,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1241.0,
+    "speed_kmh": 56,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 1
+   },
+   {
+    "distance_m": 1244.7,
+    "speed_kmh": 53,
+    "throttle_pct": 0,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1247.7,
+    "speed_kmh": 51,
+    "throttle_pct": 2,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1251.0,
+    "speed_kmh": 49,
+    "throttle_pct": 14,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1253.2,
+    "speed_kmh": 46,
+    "throttle_pct": 17,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1256.5,
+    "speed_kmh": 50,
+    "throttle_pct": 25,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1262.5,
+    "speed_kmh": 56,
+    "throttle_pct": 40,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1265.7,
+    "speed_kmh": 60,
+    "throttle_pct": 46,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1270.0,
+    "speed_kmh": 66,
+    "throttle_pct": 49,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1274.7,
+    "speed_kmh": 73,
+    "throttle_pct": 61,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1278.2,
+    "speed_kmh": 82,
+    "throttle_pct": 67,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1282.1,
+    "speed_kmh": 87,
+    "throttle_pct": 69,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1288.5,
+    "speed_kmh": 102,
+    "throttle_pct": 73,
+    "brake": 0,
+    "gear": 1
+   },
+   {
+    "distance_m": 1294.4,
+    "speed_kmh": 106,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1299.0,
+    "speed_kmh": 100,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1308.8,
+    "speed_kmh": 92,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1312.9,
+    "speed_kmh": 85,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1316.7,
+    "speed_kmh": 84,
+    "throttle_pct": 0,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1327.1,
+    "speed_kmh": 83,
+    "throttle_pct": 32,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1330.8,
+    "speed_kmh": 83,
+    "throttle_pct": 37,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1335.6,
+    "speed_kmh": 84,
+    "throttle_pct": 48,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1339.5,
+    "speed_kmh": 90,
+    "throttle_pct": 56,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1349.4,
+    "speed_kmh": 105,
+    "throttle_pct": 80,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1356.9,
+    "speed_kmh": 116,
+    "throttle_pct": 89,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1368.0,
+    "speed_kmh": 129,
+    "throttle_pct": 23,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1376.5,
+    "speed_kmh": 120,
+    "throttle_pct": 1,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1383.0,
+    "speed_kmh": 110,
+    "throttle_pct": 2,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1389.0,
+    "speed_kmh": 101,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1394.6,
+    "speed_kmh": 98,
+    "throttle_pct": 5,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1403.3,
+    "speed_kmh": 94,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 1409.6,
+    "speed_kmh": 91,
+    "throttle_pct": 8,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1416.7,
+    "speed_kmh": 90,
+    "throttle_pct": 29,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1428.2,
+    "speed_kmh": 95,
+    "throttle_pct": 62,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1437.5,
+    "speed_kmh": 110,
+    "throttle_pct": 80,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1443.9,
+    "speed_kmh": 114,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 1452.2,
+    "speed_kmh": 132,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 1460.0,
+    "speed_kmh": 144,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 1471.9,
+    "speed_kmh": 155,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 1478.9,
+    "speed_kmh": 155,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 1490.1,
+    "speed_kmh": 175,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 1500.4,
+    "speed_kmh": 188,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 1520.1,
+    "speed_kmh": 199,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1534.0,
+    "speed_kmh": 209,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1553.3,
+    "speed_kmh": 218,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1565.8,
+    "speed_kmh": 224,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 1589.1,
+    "speed_kmh": 233,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1605.1,
+    "speed_kmh": 238,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1621.4,
+    "speed_kmh": 242,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1638.0,
+    "speed_kmh": 247,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1657.8,
+    "speed_kmh": 252,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1669.2,
+    "speed_kmh": 254,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1680.8,
+    "speed_kmh": 256,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1698.3,
+    "speed_kmh": 260,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 1719.0,
+    "speed_kmh": 263,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1742.9,
+    "speed_kmh": 265,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1755.0,
+    "speed_kmh": 267,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1779.3,
+    "speed_kmh": 270,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1800.7,
+    "speed_kmh": 273,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1819.3,
+    "speed_kmh": 275,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1835.0,
+    "speed_kmh": 278,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1860.2,
+    "speed_kmh": 280,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1882.5,
+    "speed_kmh": 281,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1901.7,
+    "speed_kmh": 285,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1921.1,
+    "speed_kmh": 286,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1943.7,
+    "speed_kmh": 286,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1956.7,
+    "speed_kmh": 288,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 1992.1,
+    "speed_kmh": 279,
+    "throttle_pct": 5,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 2022.9,
+    "speed_kmh": 216,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 2040.7,
+    "speed_kmh": 176,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 2056.4,
+    "speed_kmh": 133,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 7
+   },
+   {
+    "distance_m": 2065.0,
+    "speed_kmh": 120,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2074.0,
+    "speed_kmh": 106,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2087.3,
+    "speed_kmh": 90,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2091.2,
+    "speed_kmh": 85,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2095.9,
+    "speed_kmh": 81,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2101.3,
+    "speed_kmh": 78,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2105.6,
+    "speed_kmh": 72,
+    "throttle_pct": 7,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2112.0,
+    "speed_kmh": 70,
+    "throttle_pct": 30,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2116.9,
+    "speed_kmh": 74,
+    "throttle_pct": 30,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2121.2,
+    "speed_kmh": 79,
+    "throttle_pct": 58,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2128.9,
+    "speed_kmh": 90,
+    "throttle_pct": 71,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2132.9,
+    "speed_kmh": 90,
+    "throttle_pct": 72,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2144.6,
+    "speed_kmh": 117,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2159.2,
+    "speed_kmh": 140,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 2165.8,
+    "speed_kmh": 151,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 2172.8,
+    "speed_kmh": 161,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 2187.8,
+    "speed_kmh": 170,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2206.0,
+    "speed_kmh": 187,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2214.6,
+    "speed_kmh": 195,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2228.0,
+    "speed_kmh": 198,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2244.3,
+    "speed_kmh": 211,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2266.4,
+    "speed_kmh": 223,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2281.7,
+    "speed_kmh": 229,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2292.1,
+    "speed_kmh": 230,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2321.1,
+    "speed_kmh": 236,
+    "throttle_pct": 15,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2340.9,
+    "speed_kmh": 201,
+    "throttle_pct": 9,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2354.1,
+    "speed_kmh": 187,
+    "throttle_pct": 16,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 2368.6,
+    "speed_kmh": 179,
+    "throttle_pct": 62,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2387.0,
+    "speed_kmh": 182,
+    "throttle_pct": 76,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2395.3,
+    "speed_kmh": 185,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2412.5,
+    "speed_kmh": 195,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2426.0,
+    "speed_kmh": 203,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2442.4,
+    "speed_kmh": 211,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2454.5,
+    "speed_kmh": 216,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2464.4,
+    "speed_kmh": 222,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2474.5,
+    "speed_kmh": 223,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 2497.6,
+    "speed_kmh": 232,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2510.7,
+    "speed_kmh": 233,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2532.0,
+    "speed_kmh": 237,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2553.7,
+    "speed_kmh": 242,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2575.9,
+    "speed_kmh": 248,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2595.6,
+    "speed_kmh": 250,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 2651.3,
+    "speed_kmh": 177,
+    "throttle_pct": 3,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2668.4,
+    "speed_kmh": 159,
+    "throttle_pct": 6,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 2675.4,
+    "speed_kmh": 150,
+    "throttle_pct": 8,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 2685.4,
+    "speed_kmh": 144,
+    "throttle_pct": 9,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2691.8,
+    "speed_kmh": 139,
+    "throttle_pct": 25,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2702.8,
+    "speed_kmh": 139,
+    "throttle_pct": 21,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 2718.1,
+    "speed_kmh": 132,
+    "throttle_pct": 20,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2733.0,
+    "speed_kmh": 131,
+    "throttle_pct": 62,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2742.1,
+    "speed_kmh": 136,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2750.0,
+    "speed_kmh": 144,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2756.7,
+    "speed_kmh": 153,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2767.4,
+    "speed_kmh": 163,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2778.8,
+    "speed_kmh": 173,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2797.2,
+    "speed_kmh": 188,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2812.4,
+    "speed_kmh": 195,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2821.4,
+    "speed_kmh": 201,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 2835.2,
+    "speed_kmh": 207,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2857.8,
+    "speed_kmh": 157,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 5
+   },
+   {
+    "distance_m": 2871.2,
+    "speed_kmh": 138,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 4
+   },
+   {
+    "distance_m": 2878.2,
+    "speed_kmh": 111,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 3
+   },
+   {
+    "distance_m": 2889.8,
+    "speed_kmh": 93,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2894.6,
+    "speed_kmh": 78,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2901.2,
+    "speed_kmh": 67,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2904.8,
+    "speed_kmh": 62,
+    "throttle_pct": 1,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2907.6,
+    "speed_kmh": 61,
+    "throttle_pct": 1,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2913.9,
+    "speed_kmh": 61,
+    "throttle_pct": 26,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2917.4,
+    "speed_kmh": 63,
+    "throttle_pct": 34,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2925.6,
+    "speed_kmh": 70,
+    "throttle_pct": 51,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2933.5,
+    "speed_kmh": 84,
+    "throttle_pct": 69,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2939.5,
+    "speed_kmh": 93,
+    "throttle_pct": 74,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2947.3,
+    "speed_kmh": 103,
+    "throttle_pct": 84,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2953.6,
+    "speed_kmh": 122,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2962.0,
+    "speed_kmh": 124,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2971.1,
+    "speed_kmh": 105,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2975.7,
+    "speed_kmh": 101,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2984.4,
+    "speed_kmh": 90,
+    "throttle_pct": 0,
+    "brake": 1,
+    "gear": 2
+   },
+   {
+    "distance_m": 2990.3,
+    "speed_kmh": 85,
+    "throttle_pct": 0,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 2997.9,
+    "speed_kmh": 83,
+    "throttle_pct": 43,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3003.7,
+    "speed_kmh": 86,
+    "throttle_pct": 57,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3007.7,
+    "speed_kmh": 91,
+    "throttle_pct": 69,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3015.2,
+    "speed_kmh": 100,
+    "throttle_pct": 87,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3021.1,
+    "speed_kmh": 106,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3027.6,
+    "speed_kmh": 125,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 2
+   },
+   {
+    "distance_m": 3037.9,
+    "speed_kmh": 137,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 3048.0,
+    "speed_kmh": 160,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 3
+   },
+   {
+    "distance_m": 3065.0,
+    "speed_kmh": 174,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 3073.2,
+    "speed_kmh": 184,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 3081.6,
+    "speed_kmh": 188,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 4
+   },
+   {
+    "distance_m": 3090.3,
+    "speed_kmh": 196,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 3106.2,
+    "speed_kmh": 206,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 3120.4,
+    "speed_kmh": 211,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 3130.2,
+    "speed_kmh": 220,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 5
+   },
+   {
+    "distance_m": 3147.9,
+    "speed_kmh": 227,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3163.5,
+    "speed_kmh": 234,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3190.6,
+    "speed_kmh": 245,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3221.6,
+    "speed_kmh": 252,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3233.1,
+    "speed_kmh": 256,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3250.6,
+    "speed_kmh": 260,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 6
+   },
+   {
+    "distance_m": 3280.3,
+    "speed_kmh": 265,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 3298.5,
+    "speed_kmh": 271,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   },
+   {
+    "distance_m": 3329.6,
+    "speed_kmh": 278,
+    "throttle_pct": 99,
+    "brake": 0,
+    "gear": 7
+   }
+  ]
+ }
+}

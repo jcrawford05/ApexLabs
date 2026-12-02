@@ -1,7 +1,7 @@
 // One completed (or sample) simulation run shown on the Results screen.
 // Adapted from ApexLabsDevSpace data.h at commit
-// c0998baaf04bb2bc3c53ec999eb4e05d6ab141f0. JSON load/export comes later;
-// MakeSampleRun() embeds Run #42 until the physics engine writes real runs.
+// c0998baaf04bb2bc3c53ec999eb4e05d6ab141f0. Runs come from the database or
+// from the sample model (sample_model.h) until the physics engine is connected.
 #pragma once
 
 #include <string>
@@ -39,7 +39,8 @@ struct RunResult {
     bool sample_data = true;
     bool saved = false;  // stored in the database under run_id
     int run_id = 0;
-    int reference_run_id = 0;
+    int reference_run_id = 0;      // earlier run on this track (Compare shortcut)
+    bool reference_is_pole = false;  // deltas are against the track's real pole lap
     std::string vehicle_name;
     std::string track_name;
     std::string engine_version;
@@ -72,13 +73,11 @@ struct RunSummary {
     float sector_times_s[3] = {};
     std::vector<float> section_times_s;
     std::vector<std::pair<std::string, std::string>> setup;
+    std::string car_snapshot;  // the run's car as JSON text; empty if not saved
     float telemetry_spacing_m = 5.0F;
     std::vector<float> speed_kmh;
 };
 
-RunResult MakeSampleRun();
-void AttachSampleTelemetry(RunResult& run);
-std::vector<RunSummary> MakeSampleHistory();
 
 std::string FormatLapTime(float seconds);  // 1:18.432
 std::string FormatDelta(float seconds);    // +0.22 s, −0.08 s, ±0.00 s

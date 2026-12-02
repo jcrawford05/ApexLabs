@@ -133,10 +133,10 @@ struct MapState {
 };
 
 MapState DrawTrackMap(App& app, ImVec2 origin, float scale) {
-    const TrackGeometry& g = DemoCircuitGeometry();
     const RunResult& run = app.run;
     const Telemetry& tel = run.telemetry;
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(run.track_name);
+    const TrackGeometry& g = GeometryFor(track);
     const float band = app.prefs.neutral_band_s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     MapTransform t;
@@ -147,12 +147,13 @@ MapState DrawTrackMap(App& app, ImVec2 origin, float scale) {
     // Hit testing over the whole canvas
     ImGui::SetCursorScreenPos(origin);
     bool canvas_hovered = false;
-    ui::HitArea("##map", ImVec2(840 * scale, 504 * scale), &canvas_hovered);
+    // Fires on release, like the table rows, so the popup's click-outside check doesn't close it straight away.
+    const bool canvas_pressed = ui::HitArea("##map", ImVec2(840 * scale, 504 * scale), &canvas_hovered);
     MapState st;
     if (canvas_hovered) st.hovered = HitTestSection(g, t, ImGui::GetIO().MousePos, 16 * scale);
     if (st.hovered >= 0) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        if (ImGui::IsItemClicked()) st.clicked = st.hovered;
+        if (canvas_pressed) st.clicked = st.hovered;
     }
     const int highlight = st.hovered >= 0 ? st.hovered : app.hover_section;
 
@@ -202,13 +203,13 @@ MapState DrawTrackMap(App& app, ImVec2 origin, float scale) {
     }
 
     // Start/finish and sector ticks
-    dl->AddRectFilled(t(ImVec2(212.4f, 436.8f)), t(ImVec2(219.6f, 475.2f)), kWhite, 1);
-    dl->AddRectFilled(t(ImVec2(549.6f, 340.8f)), t(ImVec2(554.4f, 379.2f)), Hex(0x9A9AA3, 200), 2);
-    dl->AddRectFilled(t(ImVec2(357.6f, 40.8f)), t(ImVec2(362.4f, 79.2f)), Hex(0x9A9AA3, 200), 2);
-    for (const auto& l : g.labels) ui::TextAt(dl, t(l.pos), Face::PlexSemiBold, 13, app::kMuted, l.text);
+    dl->AddLine(t(g.start_finish[0]), t(g.start_finish[1]), kWhite, 7.2f * scale);
+    for (const auto& tick : g.sector_ticks) dl->AddLine(t(tick.a), t(tick.b), Hex(0x9A9AA3, 200), 4.8f * scale);
+    for (const auto& l : g.labels) ui::TextAt(dl, t(l.pos), Face::PlexSemiBold, 13, app::kMuted, l.text.c_str());
 
     if (app.prefs.show_section_numbers) {
         for (int i = 0; i < n && i < int(g.markers.size()); ++i) {
+            if (!g.marker_visible[i] && i != highlight) continue;
             ImVec2 c = t(g.markers[i]);
             float r = 14.4f * scale;
             ImU32 ring = DeltaColor(run.sections[i].delta_s, band);
@@ -291,7 +292,7 @@ void MapLegend(App& app, float width) {
 
 int SectionTable(App& app) {
     const RunResult& run = app.run;
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(app.run.track_name);
     const float band = app.prefs.neutral_band_s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x;
@@ -383,7 +384,7 @@ ChartRange RangeFor(const App& app, TraceChannel c) {
 void TelemetryChart(App& app, TraceChannel ch, ImVec2 p, ImVec2 size, float d0, float d1, bool axis, bool reference,
                     int shade_section, bool interactive) {
     const Telemetry& tel = app.run.telemetry;
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(app.run.track_name);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const std::vector<float>& channel = ch == TraceChannel::Throttle ? tel.throttle_pct
                                         : ch == TraceChannel::Brake  ? tel.brake_pct
@@ -544,7 +545,7 @@ CarPanel PanelForSetting(const std::string& setting) {
 
 void SectionPopup(App& app) {
     const RunResult& run = app.run;
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(app.run.track_name);
     const int n = int(run.sections.size());
     if (app.open_section < 0) return;
     if (!ImGui::IsPopupOpen("##section")) ImGui::OpenPopup("##section");
@@ -621,7 +622,10 @@ void SectionPopup(App& app) {
             x += 20 + ui::TextSize(Face::PlexRegular, 11, "This run").x + 16;
             dl->AddRectFilled(ImVec2(x, mp.y + 19), ImVec2(x + 14, mp.y + 21), Hex(0x9A9AA3));
             char ref[48];
-            std::snprintf(ref, sizeof(ref), "Reference Run #%d", run.reference_run_id);
+            if (run.reference_is_pole)
+                std::snprintf(ref, sizeof(ref), "Real pole lap");
+            else
+                std::snprintf(ref, sizeof(ref), "Reference Run #%d", run.reference_run_id);
             ui::TextAt(dl, ImVec2(x + 20, mp.y + 13), Face::PlexRegular, 11, app::kMuted, ref);
             TelemetryChart(app, TraceChannel::Speed, ImVec2(mp.x + 12, mp.y + 35), ImVec2(w - 24, 96), d0, d1, false, true,
                            i, false);
@@ -747,6 +751,21 @@ void DrawResultsScreen(App& app) {
     const float W = ImGui::GetContentRegionAvail().x;
     const float band = app.prefs.neutral_band_s;
 
+    if (run.sections.empty() || run.telemetry.speed_kmh.empty()) {
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        ui::TextAt(dl, p, Face::SpaceBold, 28, app::kText, "Results");
+        ui::TextAt(dl, ImVec2(p.x, p.y + 44), Face::PlexRegular, 13, app::kMuted,
+                   "No run yet. Pick a car and track, then run a simulation, or open a saved run "
+                   "from Import / Export.");
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 76));
+        if (ui::Button("##firstrun", "Run simulation", ui::ButtonKind::Primary)) app.RunSimulation();
+        ImGui::SameLine(0, 10);
+        if (ui::Button("##history", "Open a saved run", ui::ButtonKind::Outline)) app.GoTo(Screen::ImportExport);
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        return;
+    }
+
     // Page header
     {
         ImVec2 p = ImGui::GetCursorScreenPos();
@@ -758,8 +777,12 @@ void DrawResultsScreen(App& app) {
             dl->AddRect(a, b, app::kNeutral, 4);
             ui::TextAt(dl, ImVec2(a.x + 9, a.y + 3), Face::PlexSemiBold, 10, app::kNeutral, "SAMPLE DATA");
         }
-        char reference[48];
-        if (run.reference_run_id > 0)
+        char reference[64];
+        const Track& run_track = app.TrackFor(run.track_name);
+        if (run.reference_is_pole)
+            std::snprintf(reference, sizeof(reference), "Compared with the real pole lap (%s)",
+                          FormatLapTime(run_track.reference.lap_time_s).c_str());
+        else if (run.reference_run_id > 0)
             std::snprintf(reference, sizeof(reference), "Compared with reference Run #%d", run.reference_run_id);
         else
             std::snprintf(reference, sizeof(reference), "No reference run yet");
@@ -921,7 +944,7 @@ void DrawResultsScreen(App& app) {
             x += chw[k] + 6;
         }
         ImGui::SetCursorScreenPos(ImVec2(c.x, c.y + 53));
-        float lap_m = app.track.LengthM();
+        float lap_m = app.TrackFor(app.run.track_name).LengthM();
         TelemetryChart(app, app.trace_channel, ImVec2(c.x, c.y + 53), ImVec2(cw, 178), 0, lap_m, true, false, -1, true);
         ui::EndCard();
     }

@@ -6,11 +6,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
+#include "apex_db.h"
 #include "app.h"
 #include "imgui.h"
+#include "sample_model.h"
+#include "storage.h"
 #include "theme.h"
 #include "widgets.h"
 
@@ -25,8 +29,53 @@ ImU32 GapColor(float gap, float band) {
     return app::kNeutral;
 }
 
+// Run B can be the track's real pole lap instead of a saved run.
+constexpr int kPoleLapId = -1;
+
+std::string RunName(const RunSummary& r) {
+    return r.run_id == kPoleLapId ? "Pole lap" : "Run #" + std::to_string(r.run_id);
+}
+
+std::string RunNameUpper(const RunSummary& r) {
+    return r.run_id == kPoleLapId ? "POLE LAP" : "RUN #" + std::to_string(r.run_id);
+}
+
 std::string RunLabel(const RunSummary& r) {
-    return "Run #" + std::to_string(r.run_id) + "  \xC2\xB7  " + r.vehicle_name + "  \xC2\xB7  " + FormatLapTime(r.lap_time_s);
+    return RunName(r) + "  \xC2\xB7  " + r.vehicle_name + "  \xC2\xB7  " + FormatLapTime(r.lap_time_s);
+}
+
+// The track's real pole lap (OpenF1) as a run summary, its speed trace laid
+// out like Run A's so the two line up. False if the track has none.
+bool PoleSummary(const Track& track, const RunSummary& a, RunSummary* out) {
+    const ReferenceLap& ref = track.reference;
+    if (!ref.Valid(track.segments.size())) return false;
+    RunSummary p;
+    p.run_id = kPoleLapId;
+    p.vehicle_name = "Real qualifying lap";
+    p.track_name = track.name;
+    p.weather_preset = "Dry";
+    p.lap_time_s = ref.lap_time_s;
+    for (int i = 0; i < 3; ++i) p.sector_times_s[i] = ref.sector_times_s[i];
+    p.section_times_s = ref.section_times_s;
+    p.sample_data = false;
+    p.telemetry_spacing_m = a.telemetry_spacing_m > 0 ? a.telemetry_spacing_m : 5.0F;
+    const auto& t = ref.telemetry;
+    const size_t count = !a.speed_kmh.empty() ? a.speed_kmh.size()
+                                              : size_t(track.LengthM() / p.telemetry_spacing_m) + 1;
+    size_t k = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const float d = float(i) * p.telemetry_spacing_m;
+        while (k + 2 < t.size() && t[k + 1].distance_m < d) ++k;
+        const auto& s0 = t[k];
+        const auto& s1 = t[std::min(k + 1, t.size() - 1)];
+        const float span = s1.distance_m - s0.distance_m;
+        const float f = span > 0 ? std::clamp((d - s0.distance_m) / span, 0.0F, 1.0F) : 0.0F;
+        const float v = s0.speed_kmh + (s1.speed_kmh - s0.speed_kmh) * f;
+        p.speed_kmh.push_back(v);
+        p.top_speed_kmh = std::max(p.top_speed_kmh, v);
+    }
+    *out = std::move(p);
+    return true;
 }
 
 // Card with a big gap value, the two raw values under it.
@@ -67,18 +116,106 @@ std::vector<float> GapTrace(const Track& track, const RunSummary& a, const RunSu
     return gap;
 }
 
-void SetupDiffTable(const RunSummary& a, const RunSummary& b, bool only_diffs) {
+// Which run's value of each differing setting is faster, per the sample model.
+// For every setting (or part) that differs, the other run's value is swapped
+// into each car on its own and the lap re-run; the two lap changes are added so
+// the answer doesn't depend on which run is A. +1 = Run A's value is faster,
+// -1 = Run B's, 0 = no measurable effect (or no car saved for a run).
+std::map<std::string, int> FasterValues(App& app, const RunSummary& a, const RunSummary& b) {
+    static int cached_a = -1, cached_b = -1;
+    static std::map<std::string, int> cached;
+    if (a.run_id == cached_a && b.run_id == cached_b) return cached;
+    cached_a = a.run_id;
+    cached_b = b.run_id;
+    cached.clear();
+    if (a.car_snapshot.empty() || b.car_snapshot.empty()) return cached;
+
+    using storage::json;
+    const json car_a = json::parse(a.car_snapshot, nullptr, false);
+    const json car_b = json::parse(b.car_snapshot, nullptr, false);
+    if (!car_a.is_object() || !car_b.is_object()) return cached;
+    const Track& track = app.TrackFor(b.track_name);
+
+    auto weather_of = [](const RunSummary& r) {
+        Weather w;
+        w.air_c = r.air_c;
+        w.track_c = r.track_c;
+        if (r.weather_preset == "Light rain") w.rain_pct = 30.0F;
+        if (r.weather_preset == "Wet") w.rain_pct = 75.0F;
+        return w;
+    };
+    const Weather wa = weather_of(a), wb = weather_of(b);
+    auto lap = [&](const json& car, const Weather& w) {
+        RunResult out;
+        return MakeModelRun(track, storage::VehicleFromJson(car), w, &out, nullptr) ? out.lap_time_s : -1.0F;
+    };
+    const float lap_a = lap(car_a, wa), lap_b = lap(car_b, wb);
+    if (lap_a < 0 || lap_b < 0) return cached;
+
+    const json empty = json::object();
+    const json sa = car_a.value("setup", empty), sb = car_b.value("setup", empty);
+    const json pa = car_a.value("components", empty), pb = car_b.value("components", empty);
+    const auto labels_a = apex::db::Database::SetupLabels(car_a);
+    const auto labels_b = apex::db::Database::SetupLabels(car_b);
+
+    // Swap one setup key or part between the cars and score it.
+    auto score = [&](const char* group, const std::string& key) {
+        json a_with_b = car_a, b_with_a = car_b;
+        a_with_b[group][key] = car_b[group].value(key, json());
+        b_with_a[group][key] = car_a[group].value(key, json());
+        const float ta = lap(a_with_b, wa), tb = lap(b_with_a, wb);
+        if (ta < 0 || tb < 0) return;
+        // Positive: A's value is faster (A slows with B's value, B speeds up with A's).
+        const float gain = (ta - lap_a) + (lap_b - tb);
+        const int side = std::fabs(gain) < 0.002F ? 0 : (gain > 0 ? 1 : -1);
+        // Credit every label this swap changes.
+        const auto swapped = apex::db::Database::SetupLabels(b_with_a);
+        for (size_t i = 0; i < swapped.size() && i < labels_b.size(); ++i)
+            if (swapped[i].second != labels_b[i].second && labels_a[i].second != labels_b[i].second)
+                cached[swapped[i].first] = side;
+    };
+    for (auto it = sa.begin(); it != sa.end(); ++it)
+        if (sb.value(it.key(), json()) != it.value()) score("setup", it.key());
+    for (auto it = pa.begin(); it != pa.end(); ++it)
+        if (pb.value(it.key(), json()) != it.value()) score("components", it.key());
+    return cached;
+}
+
+// Rows shown before the setup lists scroll in their own box.
+constexpr int kSetupVisibleRows = 8;
+
+void SetupDiffTable(const RunSummary& a, const RunSummary& b, bool only_diffs, bool show_all,
+                    const std::map<std::string, int>& faster) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x;
     const float col_a = w * 0.46f, col_b = w * 0.73f;
     ImVec2 p = ImGui::GetCursorScreenPos();
     ui::TextAt(dl, ImVec2(p.x + 12, p.y), Face::PlexSemiBold, 11, app::kMuted, "SETTING");
     char ha[24], hb[24];
-    std::snprintf(ha, sizeof(ha), "RUN #%d", a.run_id);
-    std::snprintf(hb, sizeof(hb), "RUN #%d", b.run_id);
+    std::snprintf(ha, sizeof(ha), "%s", RunNameUpper(a).c_str());
+    std::snprintf(hb, sizeof(hb), "%s", RunNameUpper(b).c_str());
     ui::TextAt(dl, ImVec2(p.x + col_a, p.y), Face::PlexSemiBold, 11, kRed, ha);
     ui::TextAt(dl, ImVec2(p.x + col_b, p.y), Face::PlexSemiBold, 11, app::kMuted, hb);
     ImGui::Dummy(ImVec2(w, 22));
+
+    auto value_b = [&](const std::string& key) {
+        std::string vb = "\xE2\x80\x94";
+        for (const auto& [kb, v] : b.setup)
+            if (kb == key) vb = v;
+        return vb;
+    };
+    int rows = 0;
+    for (const auto& [key, va] : a.setup)
+        if (key != "Car" && (!only_diffs || va != value_b(key))) ++rows;
+    const float row_h = 36;  // 34 + 2 spacing
+    const bool boxed = !show_all && rows > kSetupVisibleRows;
+    float row_w = w;
+    if (boxed) {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+        ImGui::BeginChild("##setuprows", ImVec2(w, row_h * kSetupVisibleRows));
+        dl = ImGui::GetWindowDrawList();
+        row_w = ImGui::GetContentRegionAvail().x;
+    }
     int shown = 0;
     for (const auto& [key, va] : a.setup) {
         if (key == "Car") continue;  // the car name is in the run pickers already
@@ -90,17 +227,30 @@ void SetupDiffTable(const RunSummary& a, const RunSummary& b, bool only_diffs) {
         ImVec2 r = ImGui::GetCursorScreenPos();
         const float h = 34;
         if (differs) {
-            dl->AddRectFilled(r, ImVec2(r.x + w, r.y + h), app::kRaised, 6);
+            dl->AddRectFilled(r, ImVec2(r.x + row_w, r.y + h), app::kRaised, 6);
             dl->AddRectFilled(ImVec2(r.x, r.y + 9), ImVec2(r.x + 3, r.y + h - 9), kRed, 2);
         }
         ui::TextAt(dl, ImVec2(r.x + 12, r.y + 9), Face::PlexSemiBold, 13, differs ? app::kText : app::kMuted, key.c_str());
-        ui::TextAt(dl, ImVec2(r.x + col_a, r.y + 9), differs ? Face::PlexSemiBold : Face::PlexSemiBold, 13,
-                   differs ? app::kText : app::kMuted, va.c_str());
-        ui::TextAt(dl, ImVec2(r.x + col_b, r.y + 9), Face::PlexSemiBold, 13, differs ? app::kTextSoft : app::kMuted,
-                   vb.c_str());
-        ImGui::Dummy(ImVec2(w, h));
+        // The faster value (per the sample model) gets a green pill.
+        auto f = faster.find(key);
+        const int side = differs && f != faster.end() ? f->second : 0;
+        auto value = [&](float x, const std::string& text, bool better, ImU32 col) {
+            if (better) {
+                ImVec2 ts = ui::TextSize(Face::PlexSemiBold, 13, text.c_str());
+                dl->AddRectFilled(ImVec2(x - 8, r.y + 5), ImVec2(x + ts.x + 8, r.y + h - 5), Hex(0x2ECC71, 38), 6);
+                col = app::kGained;
+            }
+            ui::TextAt(dl, ImVec2(x, r.y + 9), Face::PlexSemiBold, 13, col, text.c_str());
+        };
+        value(r.x + col_a, va, side > 0, differs ? app::kText : app::kMuted);
+        value(r.x + col_b, vb, side < 0, differs ? app::kTextSoft : app::kMuted);
+        ImGui::Dummy(ImVec2(row_w, h));
         ui::Space(2);
         ++shown;
+    }
+    if (boxed) {
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
     if (shown == 0) {
         ui::Space(8);
@@ -109,9 +259,9 @@ void SetupDiffTable(const RunSummary& a, const RunSummary& b, bool only_diffs) {
 }
 
 // Diverging bars: one row per section, centred on zero.
-int SectionGaps(App& app, const RunSummary& a, const RunSummary& b, int highlight) {
+int SectionGaps(App& app, const RunSummary& a, const RunSummary& b, int highlight, bool show_all) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(a.track_name);
     const float w = ImGui::GetContentRegionAvail().x;
     const float band = app.prefs.neutral_band_s;
     const size_t n = std::min({a.section_times_s.size(), b.section_times_s.size(), track.segments.size()});
@@ -122,17 +272,42 @@ int SectionGaps(App& app, const RunSummary& a, const RunSummary& b, int highligh
     const float mid = bar_x0 + bar_w * 0.5f;
     int hovered_row = -1;
 
+    // Column headers, styled like the setup table's: which side of the bars
+    // belongs to which run.
+    {
+        ImVec2 hp = ImGui::GetCursorScreenPos();
+        char ha[40], hb[40];
+        std::snprintf(ha, sizeof(ha), "\xE2\x86\x90 %s FASTER", RunNameUpper(a).c_str());
+        std::snprintf(hb, sizeof(hb), "%s FASTER \xE2\x86\x92", RunNameUpper(b).c_str());
+        ui::TextAt(dl, ImVec2(hp.x + 8, hp.y), Face::PlexSemiBold, 11, app::kMuted, "SECTION");
+        float aw = ui::TextSize(Face::PlexSemiBold, 11, ha).x;
+        ui::TextAt(dl, ImVec2(hp.x + mid - 10 - aw, hp.y), Face::PlexSemiBold, 11, kRed, ha);
+        ui::TextAt(dl, ImVec2(hp.x + mid + 10, hp.y), Face::PlexSemiBold, 11, app::kMuted, hb);
+        float gw = ui::TextSize(Face::PlexSemiBold, 11, "GAP").x;
+        ui::TextAt(dl, ImVec2(hp.x + w - 8 - gw, hp.y), Face::PlexSemiBold, 11, app::kMuted, "GAP");
+        ImGui::Dummy(ImVec2(w, 22));
+    }
+
+    // Collapsed: the rows scroll in their own box so the page stays short.
+    const float h = 26;
+    const int visible_rows = 12;
+    const bool boxed = !show_all && int(n) > visible_rows;
+    if (boxed) {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+        ImGui::BeginChild("##gaprows", ImVec2(w, h * visible_rows));
+        dl = ImGui::GetWindowDrawList();
+    }
+    const float row_w = boxed ? ImGui::GetContentRegionAvail().x : w;
     ImVec2 top = ImGui::GetCursorScreenPos();
     for (size_t i = 0; i < n; ++i) {
         const float gap = a.section_times_s[i] - b.section_times_s[i];
         ImVec2 r = ImGui::GetCursorScreenPos();
-        const float h = 26;
         ImGui::PushID(int(i));
         bool hovered = false;
-        ui::HitArea("##row", ImVec2(w, h), &hovered);
+        ui::HitArea("##row", ImVec2(row_w, h), &hovered);
         ImGui::PopID();
         if (hovered) hovered_row = int(i);
-        if (hovered || highlight == int(i)) dl->AddRectFilled(r, ImVec2(r.x + w, r.y + h), app::kRaised, 6);
+        if (hovered || highlight == int(i)) dl->AddRectFilled(r, ImVec2(r.x + row_w, r.y + h), app::kRaised, 6);
         char label[64];
         std::snprintf(label, sizeof(label), "%zu  %s", i + 1, track.segments[i].name.c_str());
         ui::TextAt(dl, ImVec2(r.x + 8, r.y + 6), Face::PlexSemiBold, 12, app::kTextSoft, label);
@@ -142,26 +317,23 @@ int SectionGaps(App& app, const RunSummary& a, const RunSummary& b, int highligh
         else dl->AddRectFilled(ImVec2(r.x + mid, r.y + 8), ImVec2(r.x + mid + std::max(len, 1.0f), r.y + h - 8), c, 3);
         std::string d = FormatDelta(gap);
         float dw = ui::TextSize(Face::PlexSemiBold, 12, d.c_str()).x;
-        ui::TextAt(dl, ImVec2(r.x + w - 8 - dw, r.y + 6), Face::PlexSemiBold, 12, c, d.c_str());
-        ImGui::Dummy(ImVec2(w, 0));
+        ui::TextAt(dl, ImVec2(r.x + row_w - 8 - dw, r.y + 6), Face::PlexSemiBold, 12, c, d.c_str());
+        ImGui::Dummy(ImVec2(row_w, 0));
     }
     ImVec2 bottom = ImGui::GetCursorScreenPos();
     dl->AddLine(ImVec2(top.x + mid, top.y - 4), ImVec2(top.x + mid, bottom.y + 2), app::kControlBorder, 1);
-    ui::Space(8);
-    ImVec2 lp = ImGui::GetCursorScreenPos();
-    const char* faster = "\xE2\x86\x90 Run A faster";
-    const char* slower = "Run A slower \xE2\x86\x92";
-    float fw = ui::TextSize(Face::PlexRegular, 11, faster).x;
-    ui::TextAt(dl, ImVec2(lp.x + mid - 10 - fw, lp.y), Face::PlexRegular, 11, app::kMuted, faster);
-    ui::TextAt(dl, ImVec2(lp.x + mid + 10, lp.y), Face::PlexRegular, 11, app::kMuted, slower);
-    ImGui::Dummy(ImVec2(w, LineHeight(Face::PlexRegular, 11)));
+    if (boxed) {
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+    ui::Space(4);
     return hovered_row;
 }
 
 // Speed of both runs (top) and the running gap (bottom), with sector bands.
 int SpeedAndGapChart(App& app, const RunSummary& a, const RunSummary& b, ImVec2 p, ImVec2 size, int highlight) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const Track& track = app.track;
+    const Track& track = app.TrackFor(a.track_name);
     const float lap_m = track.LengthM();
     const float left = 44;
     const float speed_h = size.y * 0.58f, gap_top = p.y + speed_h + 22, gap_h = size.y - speed_h - 22 - 30;
@@ -270,15 +442,15 @@ int SpeedAndGapChart(App& app, const RunSummary& a, const RunSummary& b, ImVec2 
         std::snprintf(
             line,
             sizeof(line),
-            "Run #%d  %s",
-            a.run_id,
+            "%s  %s",
+            RunName(a).c_str(),
             FormatSpeed(app, a.speed_kmh[i]).c_str());
         ui::Text(Face::PlexSemiBold, 12, kRed, line);
         std::snprintf(
             line,
             sizeof(line),
-            "Run #%d  %s",
-            b.run_id,
+            "%s  %s",
+            RunName(b).c_str(),
             FormatSpeed(app, b.speed_kmh[i]).c_str());
         ui::Text(Face::PlexSemiBold, 12, app::kMuted, line);
         ui::Space(4);
@@ -340,7 +512,7 @@ void DrawCompareScreen(App& app) {
     }
     ui::TextAt(dl, ImVec2(h.x, h.y + 40), Face::PlexRegular, 13, app::kMuted,
                "Every difference is Run A minus Run B. Negative means Run A was faster.");
-    if (runs.size() < 2) {
+    if (runs.empty()) {
         ImGui::SetCursorScreenPos(ImVec2(h.x, h.y + 56));
         EmptyState(app);
         ImGui::EndChild();
@@ -358,15 +530,53 @@ void DrawCompareScreen(App& app) {
         if (runs[i].run_id == app.compare_b) ib = int(i);
     }
     for (const std::string& l : labels) items.push_back(l.c_str());
+    const RunSummary& a = runs[ia];
+    // Run B: the real pole lap first (if the track has one), then the runs on
+    // Run A's track (sections only line up on one track).
+    RunSummary pole;
+    const bool has_pole = PoleSummary(app.TrackFor(a.track_name), a, &pole);
+    std::string pole_label = has_pole ? RunLabel(pole) : "";
+    std::vector<int> b_runs;  // index into runs, or kPoleLapId
+    std::vector<const char*> b_items;
+    if (has_pole) {
+        b_runs.push_back(kPoleLapId);
+        b_items.push_back(pole_label.c_str());
+    }
+    for (size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].track_name == a.track_name) {
+            b_runs.push_back(int(i));
+            b_items.push_back(items[i]);
+        }
+    }
+    if (app.compare_b == kPoleLapId) ib = kPoleLapId;
+    if (std::find(b_runs.begin(), b_runs.end(), ib) == b_runs.end()) {
+        ib = ia;
+        for (int i : b_runs)
+            if (i != ia && i != kPoleLapId) {
+                ib = i;
+                break;
+            }
+        if (ib == ia && has_pole) ib = kPoleLapId;
+        app.compare_b = ib == kPoleLapId ? kPoleLapId : runs[ib].run_id;
+    }
+    int ib_pos = int(std::find(b_runs.begin(), b_runs.end(), ib) - b_runs.begin());
     {
         const float dd_w = 330, swap_w = ui::TextSize(Face::PlexSemiBold, 14, "Swap").x + 34;
         float x = h.x + W - swap_w;
         const float y = h.y + 9;
         ImGui::SetCursorScreenPos(ImVec2(x, y - 1));
-        if (ui::Button("##swap", "Swap", ui::ButtonKind::Outline)) std::swap(app.compare_a, app.compare_b);
+        if (ui::Button("##swap", "Swap", ui::ButtonKind::Outline)) {
+            if (app.compare_b == kPoleLapId)
+                app.ShowToast("The pole lap can only be Run B.");
+            else
+                std::swap(app.compare_a, app.compare_b);
+        }
         x -= 12 + dd_w;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
-        if (ui::Dropdown("##runb", items.data(), int(items.size()), &ib, dd_w)) app.compare_b = runs[ib].run_id;
+        if (ui::Dropdown("##runb", b_items.data(), int(b_items.size()), &ib_pos, dd_w)) {
+            ib = b_runs[size_t(ib_pos)];
+            app.compare_b = ib == kPoleLapId ? kPoleLapId : runs[ib].run_id;
+        }
         ui::TextAt(dl, ImVec2(x - 26, y + 11), Face::PlexSemiBold, 13, app::kMuted, "vs");
         x -= 36 + dd_w;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
@@ -378,9 +588,14 @@ void DrawCompareScreen(App& app) {
     ImGui::Dummy(ImVec2(W, 0));
     ui::Space(20);
 
-    const RunSummary& a = runs[ia];
-    const RunSummary& b = runs[ib];
-    if (ia == ib) {
+    const bool b_is_pole = ib == kPoleLapId;
+    const RunSummary& b = b_is_pole ? pole : runs[ib];
+    if (!b_is_pole && ia == ib && b_runs.size() < 2) {
+        const std::string note = "There's no other run on " + a.track_name +
+            " yet. Run B has to be on the same track as Run A.";
+        ui::Text(Face::PlexRegular, 13, app::kNeutral, note.c_str());
+        ui::Space(12);
+    } else if (!b_is_pole && ia == ib) {
         ui::Text(Face::PlexRegular, 13, app::kNeutral, "Run A and Run B are the same run. Pick a different run for one of them.");
         ui::Space(12);
     }
@@ -433,7 +648,46 @@ void DrawCompareScreen(App& app) {
             ImVec2 c = ImGui::GetCursorScreenPos();
             const float cw = ImGui::GetContentRegionAvail().x;
             ImDrawList* cdl = ImGui::GetWindowDrawList();
-            ui::TextAt(cdl, c, Face::PlexSemiBold, 18, app::kText, "Setup differences");
+            ui::TextAt(cdl, c, Face::PlexSemiBold, 18, app::kText, b_is_pole ? "Setup" : "Setup differences");
+            static bool setup_show_all = false;
+            // "Show all" / "Collapse" chip at the right end of the header, like Gap by section.
+            auto show_all_chip = [&](float right_x) {
+                const char* toggle = setup_show_all ? "Collapse" : "Show all";
+                const float tw = ui::TextSize(Face::PlexSemiBold, 12, toggle).x + 24;
+                ImGui::SetCursorScreenPos(ImVec2(right_x - tw, c.y + 6));
+                if (ui::Chip("##setupall", toggle, false)) setup_show_all = !setup_show_all;
+            };
+            if (b_is_pole) {
+                // No setup is published for the pole car: list Run A's on its own.
+                ui::TextAt(cdl, ImVec2(c.x, c.y + 26), Face::PlexRegular, 12, app::kMuted,
+                           "The pole car's setup isn't public, so this is Run A's only.");
+                int rows = 0;
+                for (const auto& [k, va] : a.setup)
+                    if (k != "Car") ++rows;
+                if (rows > kSetupVisibleRows) show_all_chip(c.x + cw);
+                ImGui::SetCursorScreenPos(ImVec2(c.x, c.y + 56));
+                const float tw = ImGui::GetContentRegionAvail().x;
+                const bool boxed = !setup_show_all && rows > kSetupVisibleRows;
+                if (boxed) {
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+                    ImGui::BeginChild("##poleSetupRows", ImVec2(tw, 30.0f * kSetupVisibleRows));
+                }
+                ImDrawList* tdl = ImGui::GetWindowDrawList();
+                int shown = 0;
+                for (const auto& [k, va] : a.setup) {
+                    if (k == "Car") continue;
+                    ImVec2 r = ImGui::GetCursorScreenPos();
+                    ui::TextAt(tdl, ImVec2(r.x + 12, r.y + 7), Face::PlexSemiBold, 13, app::kTextSoft, k.c_str());
+                    ui::TextAt(tdl, ImVec2(r.x + tw * 0.55f, r.y + 7), Face::PlexSemiBold, 13, app::kText, va.c_str());
+                    ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, 30));
+                    ++shown;
+                }
+                if (boxed) {
+                    ImGui::EndChild();
+                    ImGui::PopStyleColor();
+                }
+                if (!shown) ui::Text(Face::PlexRegular, 12, app::kMuted, "Run A has no setup saved.");
+            } else {
             int diffs = 0;
             int settings = 0;
             for (const auto& [k, va] : a.setup) {
@@ -442,8 +696,8 @@ void DrawCompareScreen(App& app) {
                 for (const auto& [kb, vb] : b.setup)
                     if (k == kb && va != vb) ++diffs;
             }
-            char sub[64];
-            std::snprintf(sub, sizeof(sub), "%d of %d settings differ", diffs, settings);
+            char sub[96];
+            std::snprintf(sub, sizeof(sub), "%d of %d settings differ. Green is the faster value here.", diffs, settings);
             ui::TextAt(cdl, ImVec2(c.x, c.y + 26), Face::PlexRegular, 12, app::kMuted, sub);
             const char* chips[] = {"Differences", "All settings"};
             float w0 = ui::TextSize(Face::PlexSemiBold, 12, chips[0]).x + 24, w1 = ui::TextSize(Face::PlexSemiBold, 12, chips[1]).x + 24;
@@ -451,19 +705,36 @@ void DrawCompareScreen(App& app) {
             if (ui::Chip("##diffs", chips[0], only_diffs)) only_diffs = true;
             ImGui::SetCursorScreenPos(ImVec2(c.x + cw - w1, c.y + 6));
             if (ui::Chip("##all", chips[1], !only_diffs)) only_diffs = false;
+            const int rows = only_diffs ? diffs : settings;
+            if (rows > kSetupVisibleRows) show_all_chip(c.x + cw - w0 - 6 - w1 - 6);
             ImGui::SetCursorScreenPos(ImVec2(c.x, c.y + 56));
-            SetupDiffTable(a, b, only_diffs);
+            SetupDiffTable(a, b, only_diffs, setup_show_all, FasterValues(app, a, b));
+            }
         }
         ui::EndCard();
         const float left_h = ImGui::GetItemRectSize().y;
 
         ImGui::SetCursorScreenPos(ImVec2(p.x + left_w + gap, p.y));
         ui::BeginCard("##sectiongaps", app::kCard, app::kCardBorder, 12, ImVec2(20, 20), right_w);
+        static bool show_all = false;
+        {
+            ImVec2 c = ImGui::GetCursorScreenPos();
+            const float cw = ImGui::GetContentRegionAvail().x;
+            const char* toggle = show_all ? "Collapse" : "Show all";
+            const float tw = ui::TextSize(Face::PlexSemiBold, 12, toggle).x + 24;
+            if (a.section_times_s.size() > 12) {
+                ImGui::SetCursorScreenPos(ImVec2(c.x + cw - tw, c.y + 2));
+                if (ui::Chip("##gapall", toggle, false)) show_all = !show_all;
+                ImGui::SetCursorScreenPos(c);
+            }
+        }
         ui::Text(Face::PlexSemiBold, 18, app::kText, "Gap by section");
         ui::Space(4);
-        ui::Text(Face::PlexRegular, 12, app::kMuted, "Where Run A gained or lost time against Run B.");
+        ui::Text(Face::PlexRegular, 12, app::kMuted, show_all || a.section_times_s.size() <= 12
+            ? "Where Run A gained or lost time against Run B."
+            : "Where Run A gained or lost time against Run B. Scroll the list for every section.");
         ui::Space(14);
-        int row = SectionGaps(app, a, b, hover_section);
+        int row = SectionGaps(app, a, b, hover_section, show_all);
         ui::EndCard();
         const float right_h = ImGui::GetItemRectSize().y;
         hover_section = row;
@@ -484,8 +755,8 @@ void DrawCompareScreen(App& app) {
                    "The gap line climbs where Run A loses time and falls where it gains.");
         // Legend
         char la[32], lb[32];
-        std::snprintf(la, sizeof(la), "Run #%d", a.run_id);
-        std::snprintf(lb, sizeof(lb), "Run #%d", b.run_id);
+        std::snprintf(la, sizeof(la), "%s", RunName(a).c_str());
+        std::snprintf(lb, sizeof(lb), "%s", RunName(b).c_str());
         float lbw = ui::TextSize(Face::PlexSemiBold, 12, lb).x, law = ui::TextSize(Face::PlexSemiBold, 12, la).x;
         float x = c.x + cw - lbw;
         ui::TextAt(cdl, ImVec2(x, c.y + 4), Face::PlexSemiBold, 12, app::kMuted, lb);
@@ -497,7 +768,7 @@ void DrawCompareScreen(App& app) {
         if (a.speed_kmh.empty() || b.speed_kmh.empty()) {
             const RunSummary& missing = a.speed_kmh.empty() ? a : b;
             char msg[128];
-            std::snprintf(msg, sizeof(msg), "Run #%d has no telemetry saved, so only times can be compared.", missing.run_id);
+            std::snprintf(msg, sizeof(msg), "%s has no telemetry saved, so only times can be compared.", RunName(missing).c_str());
             ui::Text(Face::PlexRegular, 13, app::kMuted, msg);
         } else {
             int sec = SpeedAndGapChart(app, a, b, ImGui::GetCursorScreenPos(), ImVec2(cw, 300), hover_section);

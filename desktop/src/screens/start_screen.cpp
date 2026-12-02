@@ -244,8 +244,6 @@ void DrawStartScreen(App& app) {
             true)) {
         app.vehicle = Vehicle{};
         app.saved_vehicle = app.vehicle;
-        app.track = MakeDemoCircuit();
-        app.saved_track = app.track;
         app.weather = Weather{};
         app.saved_weather = app.weather;
         app.surface = SurfaceSettings{};
