@@ -79,7 +79,7 @@ void AerodynamicsPanel(App& app) {
     ui::Space(9.0F);
 
     BeginGroup("##rear");
-    ui::SectionLabel("REAR / FLOOR");
+    ui::SectionLabel("REAR AERO");
     ui::Space(8.0F);
     bool rear_wing_focus = false;
     ui::SetupSlider(
@@ -98,17 +98,22 @@ void AerodynamicsPanel(App& app) {
         app.vehicle_viewport.SetFocus(ViewportFocus::RearWing);
     }
     ui::Space(8.0F);
+    bool rear_ride_focus = false;
     ui::SetupSlider(
-        "##floor",
-        "Floor load",
-        &vehicle.floor_load_pct,
-        0.0F,
+        "##rrh",
+        "Rear ride height",
+        &vehicle.rear_ride_height_mm,
+        60.0F,
         100.0F,
-        "%.0f%%",
-        "Low",
-        "High",
+        "%.0f mm",
+        "60 mm",
+        "100 mm",
         false,
-        1.0F);
+        1.0F,
+        &rear_ride_focus);
+    if (rear_ride_focus) {
+        app.vehicle_viewport.SetFocus(ViewportFocus::RearRideHeight);
+    }
     EndGroup();
     ui::Space(9.0F);
 
@@ -118,6 +123,10 @@ void AerodynamicsPanel(App& app) {
     char mass[32];
     std::snprintf(mass, sizeof(mass), "%.0f kg", vehicle.TotalMassKg());
     KV("Mass", mass);
+    ui::Space(8.0F);
+    char floor[32];
+    std::snprintf(floor, sizeof(floor), "%.0f%%", vehicle.FloorLoadPct());
+    KV("Floor load", floor, vehicle.FloorLoadPct() >= 75.0F);
     ui::Space(8.0F);
     KV("Drag tendency", vehicle.DragTendency(), true);
     EndGroup();
@@ -309,7 +318,7 @@ void ChassisPanel(App& app) {
     char buffer[64];
     PanelHeader(
         "Chassis",
-        "Place ballast and set the rear ride height.",
+        "Place ballast to shift weight distribution.",
         nullptr,
         18.0F);
 
@@ -339,28 +348,6 @@ void ChassisPanel(App& app) {
         "Front",
         false,
         1.0F);
-    EndGroup();
-    ui::Space(9.0F);
-
-    BeginGroup("##ride");
-    ui::SectionLabel("RIDE HEIGHT");
-    ui::Space(8.0F);
-    bool rear_ride_focus = false;
-    ui::SetupSlider(
-        "##rrh",
-        "Rear ride height",
-        &vehicle.rear_ride_height_mm,
-        60.0F,
-        100.0F,
-        "%.0f mm",
-        "60 mm",
-        "100 mm",
-        false,
-        1.0F,
-        &rear_ride_focus);
-    if (rear_ride_focus) {
-        app.vehicle_viewport.SetFocus(ViewportFocus::RearRideHeight);
-    }
     EndGroup();
     ui::Space(9.0F);
 

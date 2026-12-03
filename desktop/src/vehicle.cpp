@@ -58,6 +58,35 @@ float Vehicle::TotalMassKg() const {
            SelectedTire().mass_kg + ballast_kg;
 }
 
+float Vehicle::FloorLoadPct() const {
+    // Lower ride height and more rake load the floor; wing angle contributes
+    // a smaller share. Tuned so the default setup lands near ~62%.
+    constexpr float kFrontRideMin = 22.0F;
+    constexpr float kFrontRideMax = 45.0F;
+    constexpr float kRearRideMin = 60.0F;
+    constexpr float kRearRideMax = 100.0F;
+
+    const float front_close = std::clamp(
+        (kFrontRideMax - front_ride_height_mm) / (kFrontRideMax - kFrontRideMin),
+        0.0F,
+        1.0F);
+    const float rear_close = std::clamp(
+        (kRearRideMax - rear_ride_height_mm) / (kRearRideMax - kRearRideMin),
+        0.0F,
+        1.0F);
+    const float ride = 0.55F * front_close + 0.45F * rear_close;
+
+    const float rake_mm = rear_ride_height_mm - front_ride_height_mm;
+    const float rake = std::clamp((rake_mm - 20.0F) / 60.0F, 0.0F, 1.0F);
+
+    const float wings = std::clamp(
+        (front_wing_deg / 24.0F) * 0.35F + (rear_wing_deg / 32.0F) * 0.65F,
+        0.0F,
+        1.0F);
+
+    return std::clamp(30.0F + ride * 35.0F + rake * 15.0F + wings * 15.0F, 0.0F, 100.0F);
+}
+
 const char* Vehicle::DragTendency() const {
     const float score =
         rear_wing_deg + front_wing_deg * 0.5F + (drag_area_m2 - 1.1F) * 10.0F;
