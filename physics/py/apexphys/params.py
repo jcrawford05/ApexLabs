@@ -123,6 +123,13 @@ def _positive(obj: dict, key: str, where: str) -> float:
     return value
 
 
+def _non_negative(obj: dict, key: str, where: str) -> float:
+    value = _num(obj, key, where)
+    if value < 0.0:
+        raise ParamError(f"{where}: '{key}' must not be negative, got {value!r}")
+    return value
+
+
 def _choice(value, options: tuple[str, ...], key: str, where: str) -> str:
     if value not in options:
         raise ParamError(
@@ -215,6 +222,14 @@ def _tire_compound(row: dict, where: str) -> TireCompound:
         peak_grip_coeff=_num(row, "peak_grip_coeff", where),
         optimal_temp_k=units.c_to_k(_num(row, "optimal_temp_c", where)),
         wear_rate_per_m=_num(row, "wear_rate_per_km", where) / 1000.0,
+        load_sensitivity=_non_negative(row, "tire_load_sensitivity_k", where),
+        reference_load_n=_positive(row, "tire_reference_load_n", where),
+        optimal_pressure_pa=units.gauge_to_abs(
+            units.psi_to_pa(_positive(row, "tire_pressure_optimal_psi", where)),
+            units.STANDARD_SEA_LEVEL_PRESSURE_PA,
+        ),
+        pressure_loss_per_pa2=_non_negative(row, "tire_pressure_loss_per_psi2", where)
+        / units.PA_PER_PSI**2,
     )
 
 

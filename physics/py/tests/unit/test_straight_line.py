@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from apexphys import aero, powertrain, resistance, units
+from apexphys import aero, loads, powertrain, resistance, units
 from apexphys.readouts import compute_readouts, rake_rad
 from apexphys.straight_line import (
     acceleration_run,
@@ -13,7 +13,7 @@ from apexphys.straight_line import (
     traction_limit,
 )
 from apexphys.units import G
-from conftest import lumped
+from conftest import flat_grip, lumped
 
 FUEL_KG = 30.0
 
@@ -68,14 +68,28 @@ def test_resistance_force_is_drag_plus_rolling_resistance(car, env, cal):
     assert resistance_force(case, v) == pytest.approx(expected)
 
 
-def test_traction_limit_is_mu_times_rear_load(car, env, cal):
-    case = make_case(lumped(car), env, cal, FUEL_KG)
-    assert traction_limit(case, 0.0) == pytest.approx(1.65 * case.mass.static_rear_load_n)
-    v = 60.0
-    rear_downforce = 0.58 * 0.5 * case.rho * v * v * 2.9
-    assert traction_limit(case, v) == pytest.approx(
-        1.65 * (case.mass.static_rear_load_n + rear_downforce)
-    )
+def test_traction_limit_solves_the_load_transfer_fixed_point(car, env, cal):
+    # With constant mu: F = mu * (S + k (F - R)), so F = mu (S - k R) / (1 - mu k).
+    flat = flat_grip(lumped(car))
+    case = make_case(flat, env, cal, FUEL_KG)
+    mu = flat.tire.peak_grip_coeff
+    for v in (0.0, 25.0, 60.0):
+        _, rear_down = aero.axle_downforce(case.aero_table, v)
+        static = case.mass.static_rear_load_n + rear_down
+        m_eff = powertrain.effective_mass(flat, case.mass.total_kg, powertrain.select_gear(flat, v))
+        k = case.mass.total_kg * flat.chassis.cg_height_m / (flat.chassis.wheelbase_m * m_eff)
+        resist = resistance_force(case, v)
+        expected = mu * (static - k * resist) / (1.0 - mu * k)
+        assert traction_limit(case, v) == pytest.approx(expected, rel=1e-9)
+
+
+def test_traction_limit_exceeds_the_static_load_value_and_shrinks_with_the_ellipse(car, env, cal):
+    case = make_case(car, env, cal, FUEL_KG)
+    static_only = loads.rear_axle_grip(case, case.mass.static_rear_load_n)
+    assert traction_limit(case, 0.0) > static_only
+    full = traction_limit(case, 40.0)
+    assert 0.0 < traction_limit(case, 40.0, grip_left=0.5) < full
+    assert traction_limit(case, 40.0, grip_left=0.0) == 0.0
 
 
 # ----------------------------------------------------------- acceleration run
@@ -83,12 +97,17 @@ def test_traction_limit_is_mu_times_rear_load(car, env, cal):
 
 def test_traction_limited_launch_matches_constant_acceleration(car, env, cal):
     # No aero and no rolling resistance: the launch is a constant mu * rear load.
-    bare = replace(car, aero=aero.without_aero(car.aero))
+    bare = replace(flat_grip(car), aero=aero.without_aero(car.aero))
     case = make_case(bare, env, replace(cal, c_rr0=0.0, c_rr2_s2_per_m2=0.0), FUEL_KG)
     v_target = 15.0
     assert powertrain.drive_force(bare, v_target) > traction_limit(case, v_target)
 
-    a = traction_limit(case, 0.0) / powertrain.effective_mass(bare, case.mass.total_kg, 1)
+    # F = mu (S + k F) with no resistance, so F = mu S / (1 - mu k): constant.
+    m_eff = powertrain.effective_mass(bare, case.mass.total_kg, 1)
+    mu = bare.tire.peak_grip_coeff
+    k = case.mass.total_kg * bare.chassis.cg_height_m / (bare.chassis.wheelbase_m * m_eff)
+    a = mu * case.mass.static_rear_load_n / (1.0 - mu * k) / m_eff
+    assert traction_limit(case, 0.0) / m_eff == pytest.approx(a, rel=1e-9)
     run = acceleration_run(case, v_target)
     assert run.time_to(v_target) == pytest.approx(v_target / a, rel=1e-9)
     assert run.time_to(10.0) == pytest.approx(10.0 / a, rel=1e-9)
@@ -99,7 +118,7 @@ def test_zero_to_300_time(car, env, cal):
     run = acceleration_run(case, units.kmh_to_ms(300.0))
     t100, t200, t300 = (run.time_to(units.kmh_to_ms(k)) for k in (100.0, 200.0, 300.0))
     assert 0.0 < t100 < t200 < t300
-    # Plausibility band for a 911 kg, 700 kW car with no load transfer yet.
+    # Plausibility band for a 911 kg, 700 kW car with load transfer and load sensitive tires.
     assert 9.0 < t300 < 13.0
 
 

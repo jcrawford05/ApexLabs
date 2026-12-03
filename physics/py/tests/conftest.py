@@ -23,6 +23,17 @@ def lumped(car, drag_area_m2=1.10, downforce_area_m2=2.9, aero_balance_front=0.4
     return replace(car, aero=package)
 
 
+def flat_grip(car):
+    """The car on tires with a constant friction coefficient ``peak_grip_coeff``.
+
+    Load sensitivity and the pressure factor are switched off, so closed-form
+    checks can use ``mu * load``.
+    """
+    return replace(
+        car, tire=replace(car.tire, load_sensitivity=0.0, pressure_loss_per_pa2=0.0)
+    )
+
+
 @pytest.fixture(scope="session")
 def data():
     return load_physics_data()

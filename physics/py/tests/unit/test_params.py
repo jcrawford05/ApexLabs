@@ -65,6 +65,18 @@ def test_compound_grip_ordering(data):
     assert mu == sorted(mu, reverse=True)
 
 
+def test_compound_load_and_pressure_parameters(data):
+    medium = data.tire_compounds["Medium Compound"]
+    assert medium.load_sensitivity == 0.15
+    assert medium.reference_load_n == 4000.0
+    assert medium.optimal_pressure_pa == pytest.approx(
+        units.psi_to_pa(22.0) + units.STANDARD_SEA_LEVEL_PRESSURE_PA
+    )
+    assert medium.pressure_loss_per_pa2 == pytest.approx(0.002 / units.PA_PER_PSI**2)
+    for compound in data.tire_compounds.values():
+        assert 0.0 <= compound.load_sensitivity < 1.0
+
+
 def test_default_era_rules(data):
     era = data.default_era
     assert era.name == "Apex 2026 Default"

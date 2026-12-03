@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "note": "Supersedes database/data/tire_catalog.json. Values copied from that catalog (the property names are the database's: peak_grip_coeff is the friction coefficient mu_ref, optimal_temp_c is T_opt). Intermediate and Wet rows and the remaining per-compound parameters (k_ls, p_opt, k_p, w_T, k_wear, k_deg, wet response, groove depth) are added by the phases that need them; decision D7 is open.",
+  "note": "Supersedes database/data/tire_catalog.json. Values copied from that catalog (the property names are the database's: peak_grip_coeff is the friction coefficient mu_ref at the reference load, optimal_temp_c is T_opt). tire_load_sensitivity_k, tire_reference_load_n, tire_pressure_optimal_psi (gauge, cold) and tire_pressure_loss_per_psi2 are placeholders pending calibration. Intermediate and Wet rows and the remaining per-compound parameters (w_T, k_wear, k_deg, wet response, groove depth) are added by the phases that need them; decision D7 is open.",
   "compounds": [
-    { "name": "Soft Compound",   "short": "Soft",   "mass_kg": 44.0, "peak_grip_coeff": 1.80, "optimal_temp_c": 95.0,  "wear_rate_per_km": 0.0045 },
-    { "name": "Medium Compound", "short": "Medium", "mass_kg": 46.0, "peak_grip_coeff": 1.65, "optimal_temp_c": 100.0, "wear_rate_per_km": 0.0025 },
-    { "name": "Hard Compound",   "short": "Hard",   "mass_kg": 48.0, "peak_grip_coeff": 1.52, "optimal_temp_c": 108.0, "wear_rate_per_km": 0.0014 }
+    {"name": "Soft Compound", "short": "Soft", "mass_kg": 44.0, "peak_grip_coeff": 1.8, "optimal_temp_c": 95.0, "wear_rate_per_km": 0.0045, "tire_load_sensitivity_k": 0.14, "tire_reference_load_n": 4000.0, "tire_pressure_optimal_psi": 21.5, "tire_pressure_loss_per_psi2": 0.002},
+    {"name": "Medium Compound", "short": "Medium", "mass_kg": 46.0, "peak_grip_coeff": 1.65, "optimal_temp_c": 100.0, "wear_rate_per_km": 0.0025, "tire_load_sensitivity_k": 0.15, "tire_reference_load_n": 4000.0, "tire_pressure_optimal_psi": 22.0, "tire_pressure_loss_per_psi2": 0.002},
+    {"name": "Hard Compound", "short": "Hard", "mass_kg": 48.0, "peak_grip_coeff": 1.52, "optimal_temp_c": 108.0, "wear_rate_per_km": 0.0014, "tire_load_sensitivity_k": 0.16, "tire_reference_load_n": 4000.0, "tire_pressure_optimal_psi": 22.5, "tire_pressure_loss_per_psi2": 0.002}
   ]
 }

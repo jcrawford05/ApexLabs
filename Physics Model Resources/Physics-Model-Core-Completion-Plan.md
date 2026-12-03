@@ -122,6 +122,8 @@ Order follows dependencies, with the riskiest piece (the coupled solve in step 3
 - `g_pressure` peaks at `p_opt`, is symmetric and never negative in the 20 to 26 psi range.
 - Launch: standing-start 0 to 100 km/h time is shorter than P2 (rear load grows under acceleration), within a stated band.
 
+**Status (2026-12-03): done, awaiting commit.** New `loads.py` (C3: axle loads, transfer, per-axle grip, grip capacity, and the traction fixed point); `tire.py` now has `friction_coefficient`, `load_factor` and `pressure_factor` (C4); `tire_compounds.json` gains `tire_load_sensitivity_k` (0.14, 0.15, 0.16), `tire_reference_load_n` (4000), `tire_pressure_optimal_psi` (21.5, 22.0, 22.5 gauge, stored absolute) and `tire_pressure_loss_per_psi2` (0.002), all placeholders. The cold gauge pressures on the setup are made absolute with the environment's ambient pressure (decision Q5). Traction limit and the corner limit use the coupled load solve; braking still uses the static split until step 4. Tests: 33 new or rewritten (`test_tire_loads.py`, traction and loader tests), closed-form solver tests run on `flat_grip` tires (`k_ls = 0`, no pressure loss). Golden files regenerated after review: flying lap 64.692 s to 63.758 s, standing lap 70.376 s to 68.774 s, top speed 340.0 km/h unchanged. Slow corners are 2 to 3 % faster rather than slower, because their per-tire load (about 2.3 to 2.9 kN) is below the 4 kN reference load, so the tire is on the high-grip side of the sensitivity curve; fast corners are slower (the 294 km/h corner drops to 285 km/h) and peak braking falls from 5.2 g to 4.8 g. `F_ref` is a placeholder; moving it toward the static wheel load would make slow corners match P2 and slow the fast ones further.
+
 ### Step 4. C7 braking
 
 - Bias `β`, axle limits `μ F_z,f / β` and `μ F_z,r / (1−β)`, `F_b,max` as the minimum, loads from step 3 solved at the deceleration itself.
@@ -245,6 +247,7 @@ J approved these (Q3). The cached OpenF1 data for Monaco, Monza and Silverstone 
 
 ## Revision history
 
+- v0.5: step 3 done (load transfer and load-sensitive tires); status and the reference-lap change recorded.
 - v0.4: J confirmed the `physics/` boundary (Q8) and asked for database naming conventions in the parameter files and code (Q9); added §2a.
 - v0.3: J approved the OpenF1 sanity bands (Q3); added step 5b with bands set from statistics of the cached Monza, Silverstone and Monaco data.
 - v0.2: recorded J's answers (no C++ port, dynamic ride height in Core, work limited to the py folder, placeholders accepted); added Q8 (folder boundary).

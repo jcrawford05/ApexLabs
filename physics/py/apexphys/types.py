@@ -32,6 +32,10 @@ class TireCompound:
     peak_grip_coeff: float  # database name; the friction coefficient mu_ref of C4
     optimal_temp_k: float  # database: optimal_temp_c
     wear_rate_per_m: float
+    load_sensitivity: float  # k_ls: fractional grip lost per reference load of extra load
+    reference_load_n: float  # F_ref: load per tire at which the friction coefficient is mu_ref
+    optimal_pressure_pa: float  # p_opt, cold, absolute
+    pressure_loss_per_pa2: float  # k_p: grip lost per Pa^2 away from p_opt
 
 
 @dataclass(frozen=True)

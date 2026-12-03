@@ -2,8 +2,9 @@
 
 The car is a point mass on the friction ellipse (C4) with aero (C2), the
 powertrain (C5) and rolling resistance (C6). Axle load transfer and brake bias
-(C3, C7) arrive in phase P3, so braking uses the grip of all four tires and
-traction uses the static rear axle load plus rear downforce.
+(C7) arrives in step 4, so braking uses the grip of all four tires at the
+static load distribution. Traction and the cornering limit use the axle loads
+of C3 and the load sensitive tire of C4.
 
 One call solves one lap at a fixed fuel load. Multi-lap runs with tire, fuel
 and brake state carried between laps arrive in phase P4.
@@ -12,7 +13,7 @@ and brake state carried between laps arrive in phase P4.
 import math
 from dataclasses import dataclass
 
-from apexphys import aero, powertrain, tire
+from apexphys import aero, loads, powertrain, tire
 from apexphys.straight_line import (
     StraightLineCase,
     make_case,
@@ -51,12 +52,11 @@ def corner_speed_limit(case: StraightLineCase, curvature: float) -> float:
     """
     if curvature <= 0.0:
         return math.inf
-    mu = tire.grip_coefficient(case.car)
     m = case.mass.total_kg
 
     def excess(v: float) -> float:
         """Cornering force demanded minus the grip available at speed v."""
-        return m * v * v * curvature - mu * (m * G + aero.downforce(case.aero_table, v))
+        return m * v * v * curvature - loads.grip_capacity(case, v)
 
     v_high = case.aero_table.v_max_m_s
     if excess(v_high) <= 0.0:
@@ -78,13 +78,13 @@ def lateral_use(case: StraightLineCase, v: float, curvature: float) -> float:
     if curvature <= 0.0:
         return 0.0
     demand = case.mass.total_kg * v * v * curvature
-    return min(1.0, demand / (tire.grip_coefficient(case.car) * normal_load(case, v)))
+    return min(1.0, demand / loads.grip_capacity(case, v))
 
 
 def max_acceleration(case: StraightLineCase, v: float, curvature: float) -> float:
     """Largest forward acceleration at ``v``. Negative when resistance exceeds the drive."""
     grip_left = tire.longitudinal_fraction(lateral_use(case, v, curvature))
-    drive = min(powertrain.drive_force(case.car, v), traction_limit(case, v) * grip_left)
+    drive = min(powertrain.drive_force(case.car, v), traction_limit(case, v, grip_left))
     gear = powertrain.select_gear(case.car, v)
     return (drive - resistance_force(case, v)) / powertrain.effective_mass(
         case.car, case.mass.total_kg, gear
@@ -93,7 +93,7 @@ def max_acceleration(case: StraightLineCase, v: float, curvature: float) -> floa
 
 def max_brake_force(case: StraightLineCase, v: float, curvature: float) -> float:
     grip_left = tire.longitudinal_fraction(lateral_use(case, v, curvature))
-    return tire.grip_coefficient(case.car) * normal_load(case, v) * grip_left
+    return loads.grip_capacity(case, v) * grip_left
 
 
 def max_deceleration(case: StraightLineCase, v: float, curvature: float) -> float:

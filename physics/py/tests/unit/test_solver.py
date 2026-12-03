@@ -18,7 +18,7 @@ from apexphys.solver import (
 from apexphys.straight_line import make_case
 from apexphys.types import TrackModel, TrackSegment
 from apexphys.units import G
-from conftest import SAMPLE_TRACK, lumped
+from conftest import SAMPLE_TRACK, flat_grip, lumped
 
 MU = 1.65  # Medium compound
 FUEL_KG = 30.0
@@ -33,7 +33,7 @@ def circle(radius_m):
 
 
 def no_aero(car):
-    return replace(car, aero=aero.without_aero(car.aero))
+    return replace(flat_grip(car), aero=aero.without_aero(car.aero))
 
 
 def no_inertia(car):
@@ -61,8 +61,9 @@ def config():
 
 @pytest.fixture(scope="module")
 def case(car, env, cal):
-    # Constant aero coefficients: the closed-form checks below need a fixed C_L A.
-    return make_case(lumped(car), env, cal, FUEL_KG)
+    # Constant aero coefficients and a constant friction coefficient: the
+    # closed-form checks below need a fixed C_L A and mu.
+    return make_case(flat_grip(lumped(car)), env, cal, FUEL_KG)
 
 
 @pytest.fixture(scope="module")
