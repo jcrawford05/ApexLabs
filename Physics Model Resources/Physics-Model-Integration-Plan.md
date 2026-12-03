@@ -75,7 +75,7 @@ physics/
   data/
     power_units.json        # torque curve, gear ratios i1..i8, eta_dl, inertias, r_w, shift loss
     tire_compounds.json     # supersedes database/data/tire_catalog.json; adds Inter/Wet + μ_ref, k_ls, p_opt, k_p, T_opt, w_T, k_wear, k_deg, wet params, groove depth
-    aero_packages.json      # per-element A, C_L0, C_D0, ξ, ride-height curve, floor C_L min/max, k_f, stall params
+    aero_packages.json      # per-element A, C_L0, C_D0, ξ, ride-height curve, floor C_L,ref (scaled by the era's floor_cl_scale), k_f, stall params, rake response
     chassis.json            # m_base, driver mass, component x positions, track width, k_axle, roll split, C_α
     regulation_eras.json    # until the DB tables exist (3B)
     calibration.json        # surface/evolution/wet/brake/rolling-resistance [CAL] numbers in one place
@@ -111,7 +111,7 @@ Setup screen state ──► desktop/src/sim_bridge.{h,cpp} ──► apex_physi
 
 | UI field | Physics input | Notes |
 |---|---|---|
-| `front_wing_deg`, `rear_wing_deg`, `front/rear_ride_height_mm`, `floor_load_pct`, `drag_area_m2` | C2 aero elements, T5 static ride heights, floor setting `s` | `drag_area_m2` becomes an output (`Σ C_D A`). It can't stay an input. |
+| `front_wing_deg`, `rear_wing_deg`, `front/rear_ride_height_mm`, `drag_area_m2` | C2 aero elements, T5 static ride heights | `drag_area_m2` becomes an output (`Σ C_D A`). It can't stay an input. `floor_load_pct` is removed as an input (decision D5): floor load is a calculated, reported value. |
 | `pressure_front/rear_psi`, `compound` | C4 `g_pressure`, T1 cold gauge pressure, compound row | Convert gauge to absolute using `p_atm` from T7. |
 | `power_map`, `final_drive`, `shift_rpm` | C5 `k_map`, `i_fd`, shift rpm; T6 fuel-flow scale | `engine_peak_kw` (745) becomes an output of the torque curve. The doc targets 723 kW; see §6. |
 | `ballast_kg`, `ballast_front_pct`, `wheelbase_m`, `cg_height_m`, `*_mass_kg` | C1 parts list, positions, L, h | `chassis_mass_kg` (540) must be split into `m_base`, with the driver as a separate line (C1). |
@@ -168,7 +168,7 @@ Each phase is one GitLab feature branch and one MR into `main`, using the curren
 | **P0. Scaffold** | `feature/physics-py-scaffold` | `physics/py` package, `pyproject.toml`, pytest; `units.py`, `types.py` (dataclasses mirroring §2.3/§2.4); `params.py` loader; first `physics/data/*.json` from current UI defaults; `python -m apexphys run --car … --track …` CLI | `pytest` green; CLI loads the Demo Circuit and sample car |
 | **P1. Straight line** | `feature/physics-py-straight-line` | C1 mass/CG (bottom-up, era minimum, mandatory ballast), C2 constant coefficients + humid-air ρ, C6, C5 with placeholder gears and torque curve | Unit tests: terminal speed `F_drive = F_drag + F_rr`; 0–300 km/h time; top-gear limit; rake 0.75°; mass totals. Plots of the force envelope and the acceleration run |
 | **P2. End-to-end lap** | `feature/physics-py-qss-solver` | C4 constant μ + friction ellipse; C8 corner limit + three-pass solver; flying/standing start; track discretisation; telemetry resample; `tools/make_golden.py` | Tests: `v = √(μgR)` with no aero; aero-unlimited corner; braking `a = μg`; energy check; property tests. Demo Circuit lap + first golden files checked in |
-| **P3. Load transfer & braking** | `feature/physics-py-brakes-load` | C3, C7 (β limits, ideal bias, axle-load iteration); C2 ride-height curve and floor scheme; C4 load sensitivity and `g_pressure` | Front/rear lock tests; max decel and brake balance are outputs; golden files regenerated |
+| **P3. Load transfer & braking** | `feature/physics-py-brakes-load` | C3, C7 (β limits, ideal bias, axle-load iteration); C2 ride-height curve and calculated floor load (no slider) with the stall margin; C4 load sensitivity and `g_pressure` | Front/rear lock tests; max decel and brake balance are outputs; golden files regenerated |
 | **P4. Second tier** | one branch per module | T6 fuel → T1/T2 tires → T7 atmosphere + T8 surface/evolution/**hydroplaning (§3)** → T3 brakes → T4/T5 balance and dynamic ride height; multi-lap state carry-over | Module tests; multi-lap trends; slick-in-rain vs wet tire emerges without special cases (3B) |
 | **P5. Effects attribution** | `feature/physics-py-effects` | Per-setting re-solve and per-segment diff → `effects`, `other_effects_s`, `tradeoff` | Effects sum (plus remainder) matches the total delta to the reference run |
 
@@ -260,7 +260,7 @@ These need a decision or a data fix. None blocks P0–P2 or C0.
 4. **Inputs that become outputs:** `drag_area_m2`, `brakes_max_decel_g` and `engine_peak_kw` are editable or stored inputs in `Vehicle` today. Make them read-only readouts in the UI.
 5. **Track data is too thin for T7 wind and C6 grade:** no corner direction, heading, elevation profile or `h_track`. Add `direction` (L/R) and optional `elevation_m` per segment and `elevation_m` per course to the track JSON and `course_segments` (schema v4). D1 (§5.2) fills these from OpenF1 `location` for real circuits. The Demo Circuit needs them added by hand, and until then its wind and grade are 0.
 6. **Settings "Physics time step"** needs to become "Solver resolution" (C8 decision). The UI label and the meaning of `prefs.time_step` both change.
-7. **Floor slider:** the "Floor aggressiveness" rename and stall-margin readout are pending approval (still-open question 3). The solver can implement the physics now and the UI can follow.
+7. **Floor load:** resolved (J, 2026-12-03). There is no floor slider. Floor load and the stall-margin readout are calculated from ride height, rake and the era's `floor_cl_scale`. The solver implements the physics and the UI only displays the values.
 8. **Compounds:** the code has only Soft/Medium/Hard (`TireCatalog()` is hard-coded in `vehicle.cpp`). The 3B compound table needs Inter/Wet and has to load from data, so the Tires panel should read it from `PhysicsData`.
 9. **License:** OpenLAP [9] is GPL v3. Read it for ideas but copy no code.
 10. **Unverified sources:** do not cite Sources entries still marked Partly/Not found in reports until they're checked. The code itself only needs the equation forms, which are standard.
@@ -275,7 +275,7 @@ These need a decision or a data fix. None blocks P0–P2 or C0.
 | D2 | ~~Default `m_base`~~ **Decided:** `m_base` = 540 kg. Still open: "Car mass" shown with or without fuel (the FIA Car Mass is without fuel) | P1 |
 | D3 | ~~Peak power 723 vs 745 kW; wheelbase default~~ **Decided:** follow the 2026 regulations: 723 kW and 3.40 m | P1 |
 | D4 | C++ test framework (proposed: doctest); whether `physics/` joins a top-level CMake superproject or stays `add_subdirectory` from `desktop/`; Python version and dependency pins | P0 / C0 |
-| D5 | Floor-setting scheme approval (still-open 3) | P3 (physics), C3 (UI) |
+| D5 | Floor-setting scheme. **Decided (J, 2026-12-03):** no floor slider; floor load and stall margin are calculated, reported values | P3 (physics), C3 (UI) |
 | D6 | Water-depth input: derived from rain only, or an explicit "standing water" slider | P4 (T8) |
 | D7 | Inter/Wet compound parameters (still-open 4); sporting-rule enforcement strict/advisory/off (still-open 5) | P4 / C5 |
 | D8 | Validation tolerances (e.g. top speed ±3 %, sector-time shape correlation, held-out circuit set) | D3 |

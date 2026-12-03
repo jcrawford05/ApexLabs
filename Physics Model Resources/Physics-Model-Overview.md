@@ -30,7 +30,7 @@ Every quantity exposed in the UI (Aerodynamics, Tires, Powertrain, Chassis, Brak
 | Module | What it covers |
 |---|---|
 | [C1. Mass, CG and weight distribution](Physics-Model-Core#c1-mass-cg-and-weight-distribution) | Bottom-up mass and CG from the selected parts, ballast, regulatory minimum mass, static axle loads |
-| [C2. Aerodynamics](Physics-Model-Core#c2-aerodynamics) | Downforce and drag from wings and the underbody floor, ground effect, humid-air density, proposed floor setting |
+| [C2. Aerodynamics](Physics-Model-Core#c2-aerodynamics) | Downforce and drag from wings and the underbody floor, ground effect, humid-air density, calculated floor load |
 | [C3. Longitudinal load transfer and axle loads](Physics-Model-Core#c3-longitudinal-load-transfer-and-axle-loads) | Longitudinal load transfer and axle loads with aero |
 | [C4. Tires: grip model](Physics-Model-Core#c4-tires-grip-model) | Tire grip: friction ellipse, load sensitivity, pressure factor, Magic Formula upgrade path |
 | [C5. Powertrain and longitudinal drive force](Physics-Model-Core#c5-powertrain-and-longitudinal-drive-force) | Engine torque and power, gearing, shift logic, traction limit, effective mass |
@@ -76,7 +76,7 @@ Unit rules: the engine works in SI internally. Pressures are converted from psi 
 | Aerodynamics | Front wing angle (2–15°) | C2 Aero; T5 ride-height/rake coupling |
 | | Front ride height (22–45 mm) | C2 Aero; T5 |
 | | Rear wing angle (4–20°) | C2 Aero |
-| | Floor load (0–100 %) | C2 Aero: underbody (floor) downforce setting |
+| | Floor load (readout only, no slider) | C2 Aero: calculated underbody downforce at a reference speed, from ride height, rake and the era's `floor_cl_scale`; floor stall margin from T5 |
 | | Drag tendency (display) | C2: output of `C_D A` |
 | Tires | Compound (Soft/Med/Hard now; Intermediate/Wet added via the compound table, §3B) | C4 Tires; T2 wear; T1 thermal; T8 wet grip |
 | | Front/rear pressure (20–26 psi) | C4 (pressure factor); T1 (hot pressure) |
@@ -131,6 +131,7 @@ These UI readouts should be **outputs of the model**, never hard-coded:
 | Fuel use | T6 (`ṁ_fuel` vs power map) |
 | Car mass | C1: `m_dry + m_ballast,mand` (+ current fuel when shown "with fuel"); also "over/under minimum" |
 | Weight distribution, rake, CG | C1, T5 |
+| Floor load (N, % of downforce at 250 km/h), floor stall margin | C2, T5 |
 | Max deceleration, balance, brake temp | C7, T3 |
 | Estimated grip / durability / warm-up | C4, T1, T2 |
 | Grip factor, lap time vs ideal | T8; full solver delta (C8) |
@@ -167,7 +168,7 @@ Telemetry from real cars is a *reference*, not ground truth for every parameter 
 **Resolved in v0.2**
 
 1. QSS only (§C8). The UI "physics time step" becomes a distance-resolution setting.
-2. "Floor load" = underbody downforce (§C2).
+2. "Floor load" = underbody downforce (§C2). Revised in v0.11: it is a calculated, reported value, not a user setting.
 3. Mass is bottom-up with a regulatory minimum and driver reference-mass floor, enforced by ballast (§C1). FIA Issue 20 gives 724 kg + nominal tyre mass and 82 kg; earlier figures (768 / 80) are superseded and live in the era table.
 4. Gear ratios stay hidden in v1; Gear Ratio Lab planned (§3A).
 
@@ -177,16 +178,20 @@ Telemetry from real cars is a *reference*, not ground truth for every parameter 
 6. Regulation era is a Settings-selectable regulation table (§3B). The UI's mixed-era defaults (3.60 m wheelbase, 110 kg fuel, 799 kg mass) go away once each era supplies its own defaults.
 7. Tire choice is free in any weather unless an era rule restricts it; intermediate and wet compounds are added to the compound table (§3B).
 
+**Resolved in v0.11**
+
+8. No floor slider. The "Floor load" slider and the proposed "Floor aggressiveness" slider are both dropped. Floor load and floor stall margin are calculated, reported values driven by ride height, rake and the era's `floor_cl_scale` (§C2).
+
 **Still open**
 
 1. **Default era and its rule values.** Choose the default era and fill its rule rows from the FIA regulations (mass, wheelbase, fuel, power unit, tires). Include a Sandbox era?
 2. **Default mass.** Tune default `m_base` so a stock car in the default era lands just above that era's minimum. Decide whether "Car mass" shows without fuel (regulatory) or with the current fuel.
-3. **Floor setting scheme:** approve or modify the proposed "Floor aggressiveness" slider, "Floor load" readout and stall-margin design (§C2).
-4. **Intermediate and wet compound data:** these need parameter sets (grip, wet response, thermal window) to be calibrated.
-5. **Sporting rules:** should rules like mandatory compound usage be enforced (strict), advisory, or left out of the first release?
+3. **Intermediate and wet compound data:** these need parameter sets (grip, wet response, thermal window) to be calibrated.
+4. **Sporting rules:** should rules like mandatory compound usage be enforced (strict), advisory, or left out of the first release?
 
 ## Revision history
 
+- v0.11: floor load is a calculated, reported value; the floor slider and the proposed "Floor aggressiveness" slider are removed (§C2).
 - v0.10: source verification pass: FIA Issue 20 mass values (724 kg + tyres, 82 kg driver), corrected references [7] [9] [14], solver attribution, understeer-gradient units, wind convention, thermal efficiency; Sources page now has a status table.
 - v0.9: restructured into four pages (Overview, Core, Second Tier, Sources) to stay within GitLab's math rendering limits.
 - v0.2 to v0.8: QSS-only solver; floor load defined as underbody downforce; bottom-up mass with regulatory minimum; Gear Ratio Lab; psi-gauge pressure input; regulation-era table; free tire choice; math syntax changes for GitLab.

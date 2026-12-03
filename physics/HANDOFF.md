@@ -46,7 +46,7 @@ Sample car on the Demo Circuit: flying lap 1:05.078, top speed 340 km/h (rev lim
 - **P2 simplifications that P3 replaces.** Braking uses the grip of all four
   tyres with no bias; traction uses the static rear load; grip is a constant
   per compound; aero uses the package's lumped coefficients, so wing angles,
-  ride heights and the floor setting have no effect yet.
+  ride heights and rake have no effect on floor downforce yet (the floor slider is dropped; floor load will be a calculated readout, see Core C2).
 - **Effective mass in braking.** `solver.max_deceleration` divides by effective
   mass, as the Core page says. Grip-limited braking should arguably use plain
   mass. Revisit in P3.

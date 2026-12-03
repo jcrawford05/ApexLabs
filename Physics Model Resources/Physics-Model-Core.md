@@ -56,7 +56,7 @@ The linear region holds until stall, so clamp `α`. The wing sits in ground effe
 
 **Ground effect (floor, front wing).** Downforce rises as ride height decreases, down to a limit where the flow chokes or stalls (force reduction). Use a calibrated function, e.g.
 
-$`C_{L,\text{floor}} = C_{L,\text{ref}} \cdot f\!\left(\frac{h_{\text{ride}}}{h_{\text{ref}}}\right) \cdot (\text{floor load setting})`$
+$`C_{L,\text{floor}} = C_{L,\text{ref}} \cdot f\!\left(\frac{h_{\text{ride}}}{h_{\text{ref}}}\right)`$
 
 with $`f(\cdot)`$ a monotonic-then-saturating curve from published ground-effect data **[CAL]**.
 
@@ -66,30 +66,25 @@ $`\begin{aligned} e_s &= 6.1094\,\exp\!\left(\frac{17.625\,T_c}{T_c + 243.04}\ri
 
 (Humid air is *less* dense than dry air at the same `p` and `T`, which slightly raises top speed and lowers downforce.)
 
-**Floor load = underbody downforce.** The underbody (floor, venturi tunnels, diffuser) is modeled as its own downforce element, separate from the front and rear wings:
+**Floor load = underbody downforce (calculated, not set).** The underbody (floor, venturi tunnels, diffuser) is modeled as its own downforce element, separate from the front and rear wings:
 
-$`\begin{aligned} F_{\text{down,floor}} &= \tfrac{1}{2}\,\rho\, v_{\text{air}}^{2}\, C_{L,\text{floor}}(h_{\text{dyn}},\, s_{\text{floor}})\, A \\ F_{\text{down}} &= F_{\text{down,front wing}} + F_{\text{down,rear wing}} + F_{\text{down,floor}} \end{aligned}`$
+$`\begin{aligned} F_{\text{down,floor}} &= \tfrac{1}{2}\,\rho\, v_{\text{air}}^{2}\, C_{L,\text{floor}}(h_{\text{dyn}},\, \theta_{\text{rake}})\, A \\ F_{\text{down}} &= F_{\text{down,front wing}} + F_{\text{down,rear wing}} + F_{\text{down,floor}} \end{aligned}`$
 
-The UI "Floor load (0–100 %)" is `s_floor`, the setting that scales the floor's downforce between its minimum and maximum achievable `C_L,floor`; the model also reports `F_down,floor` in newtons at a reference speed. Because the floor works as a suction (low-pressure) device, `C_L,floor` is strongly ride-height dependent (T5), and a higher setting carries a drag and stall-sensitivity penalty **[CAL]**. The floor acts mainly near the CG-to-front region, so it is applied through the aero balance `ξ` (front fraction) with its own center of pressure.
+There is **no floor slider in the app**. Real floors are not tuned with a "load" knob: floor downforce is an _outcome_ of ride height, rake, floor edge and diffuser design. "Floor load" is therefore a **reported value**: the computed `F_down,floor` in newtons (and as a % of total downforce) at a reference speed, e.g. 250 km/h. It responds to the controls that really drive it: the front and rear ride heights and the resulting rake (Chassis and Aerodynamics screens), plus the active regulation era. Because the floor works as a suction (low-pressure) device, `C_L,floor` is strongly ride-height dependent (T5). The floor acts mainly near the CG-to-front region, so it is applied through the aero balance `ξ` (front fraction) with its own center of pressure.
 
-**Proposed floor-setting scheme (recommendation, pending approval).** Real floors are not tuned with a "load" knob: floor downforce is an *outcome* of ride height, rake, floor edge and diffuser design. For a teaching tool I recommend:
+$`\begin{aligned} C_{L,\text{floor}} &= s_{\text{era}}\, C_{L,\text{floor,ref}} \cdot f\!\left(h_{\text{dyn}},\, \theta_{\text{rake}};\ h_{\text{stall}}\right) \qquad (s_{\text{era}} = \texttt{floor\_cl\_scale}) \\ C_{D,\text{floor}} &= C_{D,0,\text{floor}} + k_f\, C_{L,\text{floor}}^{2} \qquad \text{(suction and diffuser expansion add drag)} \end{aligned}`$
 
-- **Keep the slider, rename it "Floor aggressiveness" (0–100 %).** It represents how hard the underbody design pushes for suction.
-- **Make "Floor load" a computed readout** in newtons (and as a % of total downforce) at a reference speed, e.g. 250 km/h, so users see the *result* of their choices.
-- **Model the trade-off physically** so the slider has a cost (with $`s \in [0,1]`$ the slider value):
+Here $`f(\cdot)`$ is the ground-effect curve (T5): downforce rises as ride height falls toward a peak, then collapses once the floor stalls ($`f \to 0`$ below `h_stall`). `C_L,floor,ref`, `h_stall`, `k_f` and the rake response are fixed per aero package and calibrated **[CAL]**; none of them is a user setting.
 
-$`\begin{aligned} C_{L,\text{floor}} &= \Big[\, C_{L,\min} + s\,(C_{L,\max} - C_{L,\min}) \Big] \cdot f\!\left(h_{\text{dyn}};\ h_{\text{stall}}(s)\right) \\ C_{D,\text{floor}} &= C_{D,0,\text{floor}} + k_f\, C_{L,\text{floor}}^{2} \qquad \text{(suction and diffuser expansion add drag)} \\ h_{\text{stall}}(s) &= h_{\text{stall},0} + s\,\Delta h_{\text{stall}} \qquad \text{(a more aggressive floor stalls at a higher ride height)} \end{aligned}`$
-
-  Here $`f(\cdot)`$ is the ground-effect curve (T5): downforce rises as ride height falls toward a peak, then collapses once the floor stalls ($`f \to 0`$ below `h_stall`). Higher `s` gives more peak downforce but a narrower safe ride-height window and more drag.
-
-- **Add a "floor stall margin" readout**, the minimum over the lap of the margin below, in mm:
+* **Floor stall margin (reported value)**, the minimum over the lap of the margin below, in mm:
 
 $`\text{margin} = \min_{\text{lap}} \left( h_{\text{dyn}} - h_{\text{stall}} \right)`$
 
-  If the margin goes negative at some speed the solver applies the downforce collapse there (a stall penalty), which is what teaches users why a "lower is always better" setup fails. QSS cannot reproduce porpoising dynamics; the margin is the QSS stand-in.
-- **Regulation link:** `C_L,max` and the stall behavior scale with the era's `floor_cl_scale` (§3B), because ground-effect floors (tunnels) and flat-floor eras differ greatly.
+If the margin goes negative at some speed the solver applies the downforce collapse there (a stall penalty), which is what teaches users why a "lower is always better" ride-height setup fails. QSS cannot reproduce porpoising dynamics; the margin is the QSS stand-in.
 
-Why this over a plain "% of `C_L`" slider: it ties floor aggressiveness to ride height, rake (Chassis and Aerodynamics screens) and drag, so three UI controls interact the way the physics says they should.
+* **Regulation link:** `C_L,floor` and the stall behavior scale with the era's `floor_cl_scale` (§3B), because ground-effect floors (tunnels) and flat-floor eras differ greatly.
+
+Decision (J, 2026-12-03): the "Floor load" slider and the earlier proposed "Floor aggressiveness" slider are both dropped. Floor downforce, drag and stall margin are outputs of ride height, rake and the era, so three UI controls interact the way the physics says they should.
 
 **Outputs for the UI:** "Drag tendency" is a banded display of `C_D A`. "Duct drag" is the `Δ (C_D A)` added by the cooling duct setting.
 

@@ -4,3 +4,12 @@ __pycache__/
 .pytest_cache/
 py/.cache/
 plots/
+
+# Python tooling output (coverage, type checking, linting, packaging)
+*.pyc
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
