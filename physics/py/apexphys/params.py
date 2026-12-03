@@ -35,6 +35,10 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 SCHEMA_VERSION = 1
 BRAKE_COOLING = ("Closed", "Standard", "Open")
+# Setup keys that older car files still carry but the model no longer uses.
+# floor_load_pct: floor load is now calculated from ride height, rake and the
+# era (Core page, C2), not set by the user.
+IGNORED_SETUP_KEYS = ("floor_load_pct",)
 RULE_SEVERITIES = ("hard", "warn", "info")
 
 # Desktop UI defaults (desktop/src/vehicle.h) for the setup fields. A car file
@@ -44,7 +48,6 @@ UI_DEFAULT_SETUP = {
     "rear_wing_angle_deg": 12.0,
     "front_ride_height_mm": 31.0,
     "rear_ride_height_mm": 78.0,
-    "floor_load_pct": 62.0,
     "tire_pressure_front_psi": 22.5,
     "tire_pressure_rear_psi": 21.8,
     "power_map": "Race",
@@ -200,8 +203,8 @@ def _tire_compound(row: dict, where: str) -> TireCompound:
         name=_get(row, "name", where),
         short_name=_get(row, "short", where),
         mass_kg=_num(row, "mass_kg", where),
-        mu_ref=_num(row, "mu_ref", where),
-        t_opt_k=units.c_to_k(_num(row, "t_opt_c", where)),
+        peak_grip_coeff=_num(row, "peak_grip_coeff", where),
+        optimal_temp_k=units.c_to_k(_num(row, "optimal_temp_c", where)),
         wear_rate_per_m=_num(row, "wear_rate_per_km", where) / 1000.0,
     )
 
@@ -211,15 +214,18 @@ def _aero_package(row: dict, where: str) -> AeroPackage:
         name=_get(row, "name", where),
         mass_kg=_num(row, "mass_kg", where),
         drag_area_m2=_num(row, "drag_area_m2", where),
-        downforce_area_m2=_num(row, "downforce_area_m2", where),
-        balance_front=_num(row, "balance_front", where),
+        # The database stores lift_area_m2 as C_L * A with lift positive, so a
+        # downforce package has a negative value (-2.9). The model works with
+        # downforce positive.
+        downforce_area_m2=-_num(row, "lift_area_m2", where),
+        aero_balance_front=_num(row, "aero_balance_front", where),
     )
 
 
 def _chassis(row: dict, where: str) -> Chassis:
     return Chassis(
         name=_get(row, "name", where),
-        m_base_kg=_num(row, "m_base_kg", where),
+        mass_kg=_num(row, "mass_kg", where),
         driver_mass_kg=_num(row, "driver_mass_kg", where),
         wheelbase_m=_num(row, "wheelbase_m", where),
         cg_height_m=_num(row, "cg_height_m", where),
@@ -302,7 +308,7 @@ def load_physics_data(data_dir: Path | str = DEFAULT_DATA_DIR) -> PhysicsData:
 def _setup(raw: dict, power_unit: PowerUnit, where: str) -> CarSetup:
     if not isinstance(raw, dict):
         raise ParamError(f"{where}: must be a JSON object")
-    unknown = sorted(set(raw) - set(UI_DEFAULT_SETUP))
+    unknown = sorted(set(raw) - set(UI_DEFAULT_SETUP) - set(IGNORED_SETUP_KEYS))
     if unknown:
         raise ParamError(f"{where}: unknown setting(s) {', '.join(unknown)}")
     s = {**UI_DEFAULT_SETUP, **raw}
@@ -311,7 +317,6 @@ def _setup(raw: dict, power_unit: PowerUnit, where: str) -> CarSetup:
         rear_wing_rad=units.deg_to_rad(_num(s, "rear_wing_angle_deg", where)),
         front_ride_height_m=units.mm_to_m(_num(s, "front_ride_height_mm", where)),
         rear_ride_height_m=units.mm_to_m(_num(s, "rear_ride_height_mm", where)),
-        floor_setting=units.pct_to_frac(_num(s, "floor_load_pct", where)),
         pressure_front_pa=units.psi_to_pa(_num(s, "tire_pressure_front_psi", where)),
         pressure_rear_pa=units.psi_to_pa(_num(s, "tire_pressure_rear_psi", where)),
         power_map=_choice(

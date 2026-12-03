@@ -37,7 +37,7 @@ def test_stock_weight_distribution_is_inside_the_era_limits(car):
 
 
 def test_light_car_is_ballasted_up_to_the_minimum(car):
-    light = replace(car, chassis=replace(car.chassis, m_base_kg=400.0))
+    light = replace(car, chassis=replace(car.chassis, mass_kg=400.0))
     m = mass_properties(light, fuel_kg=10.0)
     assert m.dry_parts_kg == pytest.approx(741.0)
     assert m.mandatory_ballast_kg == pytest.approx(29.0)
@@ -62,7 +62,7 @@ def test_sandbox_era_has_no_minimum(car, data):
     sandbox = replace(
         car,
         era=data.eras["Open (no limits)"],
-        chassis=replace(car.chassis, m_base_kg=300.0, driver_mass_kg=60.0),
+        chassis=replace(car.chassis, mass_kg=300.0, driver_mass_kg=60.0),
     )
     m = mass_properties(sandbox, 0.0)
     assert m.dry_parts_kg == pytest.approx(619.0)

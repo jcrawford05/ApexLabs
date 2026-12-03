@@ -79,12 +79,14 @@ Order follows dependencies, with the riskiest piece (the coupled solve in step 3
 ### Step 1. Data and parameter plumbing
 
 - Rename the fields in §2a, with all tests passing unchanged and no numeric change (compare the golden files by value).
-- Extend `aero_packages.json` and `types.AeroPackage` to per-element data: front and rear wing area, aspect ratio, efficiency `e`, zero-lift angle, stall angle, `C_D,0`; floor `C_L,floor,ref`, `C_D,0,floor`, `k_f`, `h_stall`, rake response; `ξ` per element; ground-effect table `f(h/h_ref)`; `k_axle` per axle.
+- Extend `aero_packages.json` and `types.AeroPackage` to per-element data, **each field added in the step that first uses it** (the `types.py` convention), so this list is built up across steps 2 to 4 and not all in step 1: front and rear wing area, aspect ratio, efficiency `e`, zero-lift angle, stall angle, `C_D,0`; floor `C_L,floor,ref`, `C_D,0,floor`, `k_f`, `h_stall`, rake response; `ξ` per element; ground-effect table `f(h/h_ref)`; `k_axle` per axle.
 - Extend `tire_compounds.json` and `types.TireCompound`: `k_ls`, `F_z,ref`, `p_opt`, `k_p`.
 - Remove `floor_load_pct` and `floor_setting` from `params.py` and `types.py`; make the loader ignore the key in old car files (warn once) so `sample_vehicle.json` still loads. Do not change the file itself: it is outside the `py` folder (§6, Q4).
 - Keep the lumped package loadable behind a flag until step 2 passes, so the P2 golden files stay comparable during the work.
 
 **Done when:** loader tests cover the new fields, missing-field errors and the ignored legacy key; the existing 151 tests still pass.
+
+**Status (2026-12-03):** the renames in §2a and the floor removal are done: `peak_grip_coeff`, `optimal_temp_k`, `aero_balance_front`, `mass_kg` (chassis), `lift_area_m2` in the data files, and `floor_load_pct` is ignored by the loader (`IGNORED_SETUP_KEYS`) with `floor_setting` removed from `CarSetup`. Two new loader tests were added. Golden files are unchanged and still pass. The new data fields are still to come with steps 2 to 4.
 
 ### Step 2. C2 aerodynamics (no coupling yet)
 

@@ -9,7 +9,7 @@ from apexphys.types import CarParams
 
 def grip_coefficient(car: CarParams) -> float:
     """Friction coefficient, the same in both directions for now."""
-    return car.tire.mu_ref
+    return car.tire.peak_grip_coeff
 
 
 def longitudinal_fraction(lateral_use: float) -> float:

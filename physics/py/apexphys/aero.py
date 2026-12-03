@@ -18,4 +18,4 @@ def downforce(aero: AeroPackage, rho: float, v_air: float) -> float:
 def axle_downforce(aero: AeroPackage, rho: float, v_air: float) -> tuple[float, float]:
     """(front, rear) downforce in newtons."""
     total = downforce(aero, rho, v_air)
-    return aero.balance_front * total, (1.0 - aero.balance_front) * total
+    return aero.aero_balance_front * total, (1.0 - aero.aero_balance_front) * total

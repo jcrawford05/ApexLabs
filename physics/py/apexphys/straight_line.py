@@ -37,7 +37,7 @@ def make_case(
 def traction_limit(case: StraightLineCase, v: float) -> float:
     """Largest drive force the rear tires can transmit (rear-wheel drive)."""
     _, rear_downforce = aero.axle_downforce(case.car.aero, case.rho, v)
-    return case.car.tire.mu_ref * (case.mass.static_rear_load_n + rear_downforce)
+    return case.car.tire.peak_grip_coeff * (case.mass.static_rear_load_n + rear_downforce)
 
 
 def resistance_force(case: StraightLineCase, v: float) -> float:

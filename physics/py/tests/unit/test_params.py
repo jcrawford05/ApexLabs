@@ -56,12 +56,12 @@ def test_parameter_values_are_converted_to_si(data):
     assert engine.torque_curve[-1][0] == pytest.approx(engine.max_omega_rad_s)
     assert units.rad_s_to_rpm(engine.max_omega_rad_s) == pytest.approx(15000.0)
     medium = data.tire_compounds["Medium Compound"]
-    assert medium.t_opt_k == pytest.approx(373.15)
+    assert medium.optimal_temp_k == pytest.approx(373.15)
     assert medium.wear_rate_per_m == pytest.approx(2.5e-6)
 
 
 def test_compound_grip_ordering(data):
-    mu = [data.tire_compounds[f"{n} Compound"].mu_ref for n in ("Soft", "Medium", "Hard")]
+    mu = [data.tire_compounds[f"{n} Compound"].peak_grip_coeff for n in ("Soft", "Medium", "Hard")]
     assert mu == sorted(mu, reverse=True)
 
 
@@ -185,7 +185,7 @@ def test_sample_car(data):
     assert car.tire.short_name == "Medium"
     assert car.aero.drag_area_m2 == 1.10
     assert car.chassis.wheelbase_m == 3.40
-    assert car.chassis.m_base_kg == 540.0
+    assert car.chassis.mass_kg == 540.0
     assert car.chassis.driver_mass_kg == 82.0
     assert car.brakes.mass_kg == 40.0
 
@@ -195,10 +195,28 @@ def test_sample_car_setup_is_si(data):
     assert units.rad_to_deg(setup.front_wing_rad) == pytest.approx(8.0)
     assert units.rad_to_deg(setup.rear_wing_rad) == pytest.approx(12.0)
     assert setup.front_ride_height_m == pytest.approx(0.031)
-    assert setup.floor_setting == pytest.approx(0.62)
     assert setup.pressure_front_pa == pytest.approx(22.5 * 6894.757)
     assert setup.pressure_rear_pa == pytest.approx(21.8 * 6894.757)
     assert setup.ballast_kg == 5.0
+
+
+def test_legacy_floor_load_key_is_ignored(tmp_path, data):
+    """Older car files carry floor_load_pct; floor load is now calculated."""
+    with_key = load_car(SAMPLE_CAR, data)
+    assert read_json(SAMPLE_CAR)["setup"]["floor_load_pct"] == 62.0
+
+    def edit(doc):
+        del doc["setup"]["floor_load_pct"]
+
+    without_key = load_car(edited_car(tmp_path, edit), data)
+    assert without_key.setup == with_key.setup
+    assert not hasattr(with_key.setup, "floor_setting")
+
+
+def test_aero_package_uses_the_database_names_and_sign(data):
+    aero = data.aero_packages["Low Downforce Package"]
+    assert aero.downforce_area_m2 == pytest.approx(2.9)  # database: lift_area_m2 = -2.9
+    assert aero.aero_balance_front == pytest.approx(0.42)
 
 
 def test_setup_fields_missing_from_the_file_use_ui_defaults(data):

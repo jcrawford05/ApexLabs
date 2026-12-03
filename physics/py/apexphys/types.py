@@ -29,8 +29,8 @@ class TireCompound:
     name: str
     short_name: str
     mass_kg: float  # nominal mass of the full set of four
-    mu_ref: float
-    t_opt_k: float
+    peak_grip_coeff: float  # database name; the friction coefficient mu_ref of C4
+    optimal_temp_k: float  # database: optimal_temp_c
     wear_rate_per_m: float
 
 
@@ -40,7 +40,7 @@ class AeroPackage:
     mass_kg: float
     drag_area_m2: float  # C_D * A
     downforce_area_m2: float  # C_L * A, positive = downforce
-    balance_front: float  # fraction of downforce on the front axle
+    aero_balance_front: float  # fraction of downforce on the front axle
 
 
 POSITION_PARTS = (
@@ -58,7 +58,7 @@ POSITION_PARTS = (
 @dataclass(frozen=True)
 class Chassis:
     name: str
-    m_base_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
+    mass_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
     driver_mass_kg: float  # driver, seat and kit
     wheelbase_m: float
     cg_height_m: float
@@ -109,7 +109,6 @@ class CarSetup:
     rear_wing_rad: float
     front_ride_height_m: float
     rear_ride_height_m: float
-    floor_setting: float  # 0..1
     pressure_front_pa: float  # cold, gauge
     pressure_rear_pa: float  # cold, gauge
     power_map: str
