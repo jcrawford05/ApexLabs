@@ -169,7 +169,7 @@ Telemetry from real cars is a *reference*, not ground truth for every parameter 
 
 1. QSS only (§C8). The UI "physics time step" becomes a distance-resolution setting.
 2. "Floor load" = underbody downforce (§C2). Revised in v0.11: it is a calculated, reported value, not a user setting.
-3. Mass is bottom-up with a regulatory minimum and driver reference-mass floor, enforced by ballast (§C1). FIA Issue 20 gives 724 kg + nominal tyre mass and 82 kg; earlier figures (768 / 80) are superseded and live in the era table.
+3. Mass is bottom-up with a regulatory minimum and driver reference-mass floor, enforced by ballast (§C1). FIA Issue 21 (19 Oct 2026) gives 724 kg + nominal tyre mass and 82 kg; earlier figures (768 / 80) are superseded and live in the era table.
 4. Gear ratios stay hidden in v1; Gear Ratio Lab planned (§3A).
 
 **Resolved in v0.3**
@@ -192,6 +192,7 @@ Telemetry from real cars is a *reference*, not ground truth for every parameter 
 ## Revision history
 
 - v0.11: floor load is a calculated, reported value; the floor slider and the proposed "Floor aggressiveness" slider are removed (§C2).
+- v0.12: Core modules C1 to C8 implemented and tested in the Python reference (`physics/py`): ride-height aero, load transfer, load-sensitive tires, braking with bias, curvature and slope from the track outline; the mass and era values cite FIA Issue 21 (19 Oct 2026).
 - v0.10: source verification pass: FIA Issue 20 mass values (724 kg + tyres, 82 kg driver), corrected references [7] [9] [14], solver attribution, understeer-gradient units, wind convention, thermal efficiency; Sources page now has a status table.
 - v0.9: restructured into four pages (Overview, Core, Second Tier, Sources) to stay within GitLab's math rendering limits.
 - v0.2 to v0.8: QSS-only solver; floor load defined as underbody downforce; bottom-up mass with regulatory minimum; Gear Ratio Lab; psi-gauge pressure input; regulation-era table; free tire choice; math syntax changes for GitLab.

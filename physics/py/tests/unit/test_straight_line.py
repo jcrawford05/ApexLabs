@@ -171,3 +171,22 @@ def test_readouts_for_the_stock_car(car, env, cal):
     assert units.ms_to_kmh(r.top_gear_speed_m_s) == pytest.approx(340.0, abs=0.5)
     assert r.top_speed_limit == "gearing"
     assert r.top_speed_m_s == pytest.approx(r.top_gear_speed_m_s)
+
+
+def test_brake_readouts_for_the_stock_car(car, env, cal):
+    r = compute_readouts(car, env, cal, FUEL_KG)
+    assert 3.5 < r.max_deceleration_m_s2 / G < 6.5
+    assert r.brake_bias_front == pytest.approx(0.57)
+    assert 0.5 < r.ideal_brake_bias_front < 0.7
+    # The stock 57 % sits 2 to 3 points behind the ideal at 250 km/h: rear limited.
+    assert r.brake_balance == "rear lock"
+
+
+def test_brake_balance_follows_the_bias_setting(car, env, cal):
+    ideal = compute_readouts(car, env, cal, FUEL_KG).ideal_brake_bias_front
+    def balance(bias):
+        c = replace(car, setup=replace(car.setup, brake_bias_front=bias))
+        return compute_readouts(c, env, cal, FUEL_KG).brake_balance
+    assert balance(ideal) == "balanced"
+    assert balance(ideal + 0.05) == "front lock"
+    assert balance(ideal - 0.05) == "rear lock"

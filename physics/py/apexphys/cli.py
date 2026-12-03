@@ -154,6 +154,11 @@ def _straight_line(args: argparse.Namespace) -> int:
         f"stall margin {units.m_to_mm(r.floor_stall_margin_m):.1f} mm at top speed"
     )
     print(
+        f"  braking {r.max_deceleration_m_s2 / units.G:.2f} g at 250 km/h, "
+        f"bias {units.frac_to_pct(r.brake_bias_front):.1f} % front "
+        f"(ideal {units.frac_to_pct(r.ideal_brake_bias_front):.1f} %): {r.brake_balance}"
+    )
+    print(
         f"  peak power {units.w_to_kw(r.peak_power_w):.0f} kW ({car.setup.power_map} map), "
         f"top-gear limit {units.ms_to_kmh(r.top_gear_speed_m_s):.1f} km/h"
     )

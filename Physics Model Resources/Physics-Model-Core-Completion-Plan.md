@@ -191,18 +191,31 @@ These tolerances stand in for D8 and do not tighten without calibration (Track D
 - Regenerate `physics/golden/*` with `tools/make_golden.py`, **after** reviewing a before/after diff (§4). State the change in the commit message, as HANDOFF requires.
 - Update `physics/py/README.md` and HANDOFF with the new state.
 
+**Status (2026-12-03): done, awaiting commit.** `readouts.py` adds max deceleration at 250 km/h (3.55 g on a straight, flat road), the setup bias, the ideal bias (59.5 % front) and the balance word ("rear lock" for the stock 57 %); `cli straight-line` prints them. Floor load, stall margin and drag area were added in step 2. Golden files needed no further change in this step (readouts are not in them), and regenerating them gives identical files. `physics/py/README.md` now has the module table and test map, `HANDOFF.md` describes the new state, and the Core, Overview and Sources pages (repo and wiki) were updated: FIA Issue 21 in place of Issue 20, Car Mass measured without fuel, plain mass in braking, the solver's corner bisection, the outline curvature and slope, the rake check at 3.40 m (0.79 degrees), and the placeholder tire numbers.
+
 ## 4. Reference lap check
 
-The Demo Circuit with the sample car currently gives a flying lap of **1:05.078** and a top speed of 340 km/h (rev limit), per HANDOFF. After step 5, record before and after in a table in the PR description, and check the direction of each change:
+The Demo Circuit with the sample car gave a flying lap of **1:05.078** and a top speed of 340 km/h (rev limit) at the start of the plan. The result after each step, recorded from the golden files:
 
-| Quantity | Expected change from P2 | Why |
-|---|---|---|
-| Top speed | little or none (rev limit) | gearing unchanged |
-| Braking zones | shorter or longer, explained by load transfer and bias, never unexplained | step 4 |
-| Slow corners | slightly slower | load sensitivity |
-| Fast corners | slightly slower or equal | load sensitivity against floor |
-| Launch | faster | rear load under acceleration |
-| Lap time | within about ±3 % of 1:05.078 | no recalibration yet |
+| Step | Flying lap | Standing lap | What moved it |
+|---|---|---|---|
+| Start (P2) | 65.078 s | not recorded | lumped aero, static loads, constant mu |
+| 2. Aero | 64.692 s | 70.376 s | downforce grows with speed through ground effect |
+| 3. Load transfer and tires | 63.758 s | 68.774 s | low-speed corners gain grip (tire load below the 4 kN reference), the 294 km/h corner loses (284.7), launch gains rear load |
+| 4. Braking | 63.553 s | 68.573 s | braking loads the front axle: peak braking 4.77 g to 5.02 g, fast corner entry 269 to 277 km/h |
+
+Final: **1:03.553** flying (2.3 % faster than P2), **1:08.573** standing, top speed unchanged at 340.0 km/h. Direction of each change against the expected table:
+
+| Quantity | Expected | Result | Explained |
+|---|---|---|---|
+| Top speed | little or none | unchanged, 340.0 km/h | rev limit |
+| Braking zones | shorter or longer, explained | peak 5.02 g (5.18 g in step 2, 4.77 g after step 3), shorter than after step 3 at speed | load transfer and bias (stock bias 57 % against ideal 59.5 %, rear limited) |
+| Slow corners | slightly slower | 2 to 3 % faster | per-tire load 2.3 to 2.9 kN is below the 4 kN reference load, so the load-sensitive tire is on its high-grip side; `F_ref` is a placeholder |
+| Fast corners | slightly slower or equal | slower (294 to 285 km/h, then 277 after braking changes entry) | load sensitivity at high load |
+| Launch | faster | 70.376 s to 68.573 s standing lap | rear load under acceleration |
+| Lap time | within about 3 % of 1:05.078 | 2.3 % faster | within the band |
+
+The Demo Circuit has no outline, so its solved lap does not use the outline curvature or slope; the OpenF1 tracks do.
 
 A change outside the table needs an explanation before the golden files are regenerated. This is a sanity check, not a validation against real data; the numbers are uncalibrated placeholders.
 
@@ -252,6 +265,7 @@ J approved these (Q3). The cached OpenF1 data for Monaco, Monza and Silverstone 
 
 ## Revision history
 
+- v0.8: step 6 done; reference-lap table, readouts and docs. Definition of done (section 5): items 1 to 3, 5 to 8 met; item 4 (bands) met except three recorded gaps.
 - v0.7: step 5 done; curvature and slope from the track outline (J), OpenF1 bands on with three recorded gaps.
 - v0.6: step 4 done (braking, bias and load transfer).
 - v0.5: step 3 done (load transfer and load-sensitive tires); status and the reference-lap change recorded.
