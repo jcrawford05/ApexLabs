@@ -15,6 +15,7 @@ from apexphys.solver import (
     resample,
     solve_lap,
 )
+from apexphys.mass import mass_properties
 from apexphys.straight_line import make_case
 from apexphys.types import TrackModel, TrackSegment
 from apexphys.units import G
@@ -34,6 +35,20 @@ def circle(radius_m):
 
 def no_aero(car):
     return replace(flat_grip(car), aero=aero.without_aero(car.aero))
+
+
+def no_transfer(car):
+    """No load transfer, and the brake bias at the static front share of the weight.
+
+    With the centre of gravity at ground level the axle loads stay static, and
+    that bias loads both axles to their limit together, so braking is ``mu g``.
+    """
+    front = mass_properties(car, FUEL_KG).front_fraction
+    return replace(
+        car,
+        chassis=replace(car.chassis, cg_height_m=0.0),
+        setup=replace(car.setup, brake_bias_front=front),
+    )
 
 
 def no_inertia(car):
@@ -137,7 +152,7 @@ def test_friction_ellipse_shares_grip_between_cornering_and_braking(case):
 
 
 def no_downforce_case(case):
-    return replace(case, car=no_aero(case.car))
+    return replace(case, car=no_transfer(no_aero(case.car)))
 
 
 def test_cornering_at_the_limit_leaves_no_grip_for_braking_or_traction(case):
@@ -153,7 +168,7 @@ def test_max_acceleration_on_a_straight_matches_the_straight_line_model(case):
 
 
 def test_braking_without_aero_is_mu_g(car, env, cal):
-    case = make_case(no_inertia(no_aero(car)), env, no_rolling(cal), FUEL_KG)
+    case = make_case(no_transfer(no_aero(car)), env, no_rolling(cal), FUEL_KG)
     for v in (10.0, 50.0, 90.0):
         assert max_deceleration(case, v, 0.0) == pytest.approx(MU * G)
 
@@ -167,7 +182,7 @@ def test_braking_zone_in_a_lap_without_aero_decelerates_at_mu_g(car, env, cal, c
             segment(3, "straight", 100.0),
         ),
     )
-    lap = solve_lap(no_inertia(no_aero(car)), track, env, no_rolling(cal), config)
+    lap = solve_lap(no_transfer(no_aero(car)), track, env, no_rolling(cal), config)
     braking = [i for i in range(len(lap.brake)) if lap.brake[i] > 0.999 and lap.segment[i] == 0]
     assert len(braking) > 20
     for i in braking[1:]:

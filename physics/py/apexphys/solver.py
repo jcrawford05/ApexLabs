@@ -2,9 +2,8 @@
 
 The car is a point mass on the friction ellipse (C4) with aero (C2), the
 powertrain (C5) and rolling resistance (C6). Axle load transfer and brake bias
-(C7) arrives in step 4, so braking uses the grip of all four tires at the
-static load distribution. Traction and the cornering limit use the axle loads
-of C3 and the load sensitive tire of C4.
+Traction, braking and the cornering limit use the axle loads of C3, the load
+sensitive tire of C4 and the brake bias of C7.
 
 One call solves one lap at a fixed fuel load. Multi-lap runs with tire, fuel
 and brake state carried between laps arrive in phase P4.
@@ -13,7 +12,7 @@ and brake state carried between laps arrive in phase P4.
 import math
 from dataclasses import dataclass
 
-from apexphys import aero, loads, powertrain, tire
+from apexphys import aero, braking, loads, powertrain, tire
 from apexphys.straight_line import (
     StraightLineCase,
     make_case,
@@ -91,17 +90,25 @@ def max_acceleration(case: StraightLineCase, v: float, curvature: float) -> floa
     )
 
 
-def max_brake_force(case: StraightLineCase, v: float, curvature: float) -> float:
+def brake_state(
+    case: StraightLineCase, v: float, curvature: float, bias_front: float | None = None
+) -> braking.BrakeState:
+    """Braking limit at ``v`` with the grip the cornering leaves (C7)."""
     grip_left = tire.longitudinal_fraction(lateral_use(case, v, curvature))
-    return loads.grip_capacity(case, v) * grip_left
+    return braking.brake_state(case, v, resistance_force(case, v), grip_left, bias_front)
+
+
+def max_brake_force(case: StraightLineCase, v: float, curvature: float) -> float:
+    """Largest braking force the tires transmit, drag and rolling resistance excluded."""
+    return brake_state(case, v, curvature).force_n
 
 
 def max_deceleration(case: StraightLineCase, v: float, curvature: float) -> float:
     """Largest deceleration at ``v``, as a positive number."""
-    gear = powertrain.select_gear(case.car, v)
+    # Plain mass, not effective mass: see the braking module.
     return (
         max_brake_force(case, v, curvature) + resistance_force(case, v)
-    ) / powertrain.effective_mass(case.car, case.mass.total_kg, gear)
+    ) / case.mass.total_kg
 
 
 # ------------------------------------------------------------ speed profile

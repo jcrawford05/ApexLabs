@@ -144,6 +144,18 @@ def _function_cases(car, case) -> list[dict]:
         for v in SPEEDS:
             args = {"v_m_s": v, "curvature_per_m": curvature}
             add("lateral_use", args, solver.lateral_use(case, v, curvature))
+            brake = solver.brake_state(case, v, curvature)
+            add(
+                "brake_state",
+                args,
+                {
+                    "force_n": brake.force_n,
+                    "front_load_n": brake.front_load_n,
+                    "rear_load_n": brake.rear_load_n,
+                    "limiting_axle": brake.limiting_axle,
+                    "ideal_bias_front": brake.ideal_bias_front,
+                },
+            )
             add("max_acceleration", args, solver.max_acceleration(case, v, curvature))
             add("max_deceleration", args, solver.max_deceleration(case, v, curvature))
 

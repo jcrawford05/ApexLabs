@@ -139,6 +139,9 @@ Order follows dependencies, with the riskiest piece (the coupled solve in step 3
 - Deceleration is monotonic in `β` on each side of the ideal and peaks at it.
 - Lateral demand reduces braking by the ellipse factor.
 
+**Status (2026-12-03): done, awaiting commit.** New `braking.py` (C7): `brake_state` solves the load transfer at the deceleration itself by fixed point and reports the largest force, the axle loads, the limiting axle and the ideal bias; `balance` classifies front lock, balanced or rear lock (band ±1.5 % bias). The solver's `max_brake_force` and `max_deceleration` use it, with plain mass in the deceleration (reason in the module docstring). The ellipse factor is the same on both axles. The balance and maximum-deceleration readouts are wired in step 6. Tests: 11 new in `test_braking.py`; the closed-form solver braking tests run with `no_transfer` (cg height 0, bias at the static split). Golden files regenerated after review: flying lap 63.758 s to 63.553 s, standing 68.774 s to 68.573 s, top speed unchanged. Peak braking rises 4.77 g to 5.02 g and the fast corner entry speed 269 to 277 km/h, because braking loads the front axle. The ideal bias is about 59.5 % front against the sample setup's 57 %, so the stock car is rear limited at most speeds (just outside the balanced band); that is the stock setup value, not changed.
+
+
 ### Step 5. C8 solver on the new models
 
 - Corner pass uses the load-sensitive iteration; forward pass uses step 3 traction; backward pass uses step 4 braking.
@@ -247,6 +250,7 @@ J approved these (Q3). The cached OpenF1 data for Monaco, Monza and Silverstone 
 
 ## Revision history
 
+- v0.6: step 4 done (braking, bias and load transfer).
 - v0.5: step 3 done (load transfer and load-sensitive tires); status and the reference-lap change recorded.
 - v0.4: J confirmed the `physics/` boundary (Q8) and asked for database naming conventions in the parameter files and code (Q9); added §2a.
 - v0.3: J approved the OpenF1 sanity bands (Q3); added step 5b with bands set from statistics of the cached Monza, Silverstone and Monaco data.
