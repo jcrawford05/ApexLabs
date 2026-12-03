@@ -1,6 +1,7 @@
 #include "widgets.h"
 
 #include <algorithm>
+#include <string>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -813,6 +814,35 @@ bool Toggle(const char* id, bool* value) {
     return pressed;
 }
 
+namespace {
+// Shortens text with a trailing ellipsis so it fits in max_width.
+std::string FitText(Face face, float size, const char* text, float max_width) {
+    std::string out = text;
+    if (TextSize(face, size, out.c_str()).x <= max_width) {
+        return out;
+    }
+    const char* ellipsis = "\xE2\x80\xA6";
+    while (!out.empty()) {
+        out.pop_back();
+        // Don't leave half a UTF-8 character behind.
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) {
+            out.pop_back();
+        }
+        if (!out.empty() && (static_cast<unsigned char>(out.back()) & 0x80) != 0) {
+            out.pop_back();
+            continue;
+        }
+        while (!out.empty() && out.back() == ' ') {
+            out.pop_back();
+        }
+        if (TextSize(face, size, (out + ellipsis).c_str()).x <= max_width) {
+            break;
+        }
+    }
+    return out + ellipsis;
+}
+}  // namespace
+
 bool Dropdown(
     const char* id,
     const char* const* items,
@@ -840,13 +870,15 @@ bool Dropdown(
         8.0F);
     const char* label =
         (*selected >= 0 && *selected < count) ? items[*selected] : "";
+    // Leave room for the chevron.
+    const std::string shown = FitText(Face::PlexSemiBold, 13.0F, label, size.x - 13.0F - 32.0F);
     TextAt(
         draw_list,
         ImVec2(position.x + 13.0F, position.y + 11.0F),
         Face::PlexSemiBold,
         13.0F,
         theme::app::kText,
-        label);
+        shown.c_str());
     IconChevronDown(
         draw_list,
         ImVec2(position.x + size.x - 16.0F, position.y + 19.0F),
@@ -892,7 +924,7 @@ bool Dropdown(
                 Face::PlexSemiBold,
                 13.0F,
                 theme::app::kText,
-                items[i]);
+                FitText(Face::PlexSemiBold, 13.0F, items[i], width - 8.0F - 13.0F - 10.0F).c_str());
         }
         ImGui::EndPopup();
     }

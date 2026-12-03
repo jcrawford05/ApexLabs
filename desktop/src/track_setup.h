@@ -1,6 +1,6 @@
 // Track-side setup state for Car & Track Setup panels.
-// Defaults match ApexLabsDevSpace sample_track.json / app defaults at commit
-// c0998baaf04bb2bc3c53ec999eb4e05d6ab141f0. JSON load/save comes later.
+// Tracks come from the database; the built-in ones are generated from real
+// OpenF1 laps (database/tools/generate_openf1_tracks.py).
 #pragma once
 
 #include <string>
@@ -15,13 +15,54 @@ struct Segment {
     int sector = 1;
     float length_m = 0.0F;
     float radius_m = 0.0F;
+    std::string direction;  // corners: "left" / "right" (empty if unknown)
+    bool has_elevation = false;
+    float elevation_start_m = 0.0F;  // metres above the track's lowest point
+    float elevation_end_m = 0.0F;
+};
+
+// Centre-line point in metres (+y north, z = height).
+struct TrackPoint {
+    float x = 0.0F;
+    float y = 0.0F;
+    float z = 0.0F;
+};
+
+// A real lap the track was built from (OpenF1), used as the baseline for
+// sample runs until the physics engine is connected.
+struct ReferenceLap {
+    struct Sample {
+        float distance_m = 0.0F;
+        float speed_kmh = 0.0F;
+        float throttle_pct = 0.0F;
+        bool brake = false;
+        int gear = 0;
+    };
+    std::string source;
+    int driver_number = 0;
+    float lap_time_s = 0.0F;
+    float sector_times_s[3] = {};
+    std::vector<float> section_times_s;  // one per segment
+    std::vector<Sample> telemetry;       // ordered by distance
+
+    bool Valid(size_t segment_count) const {
+        return lap_time_s > 0.0F && telemetry.size() > 1 &&
+            section_times_s.size() == segment_count;
+    }
 };
 
 struct Track {
-    std::string name = "Demo Circuit";
+    std::string name;
+    std::string country;
+    std::string source;  // built-in, openf1, user
+    int openf1_circuit_key = -1;
     std::vector<Segment> segments;
+    float geometry_step_m = 0.0F;
+    std::vector<TrackPoint> geometry;  // closed loop, evenly spaced
+    ReferenceLap reference;
 
     float LengthM() const;
+    float ElevationRangeM() const;
     int Corners() const;
     float LongestStraightM() const;
     const char* Character() const;
@@ -51,9 +92,8 @@ struct SimulationSettings {
     float fuel_kg = 30.0F;
 };
 
-Track MakeDemoCircuit();
 const char* WeatherPresetName(WeatherPreset preset);
 const char* SegmentTypeName(SegmentType type);
 
-// Sample Run #42 lap time used by Surface estimates until results data loads.
-inline constexpr float kSampleLapTimeS = 78.432F;
+// Lap time used by estimates when the track has no reference lap.
+inline constexpr float kFallbackLapTimeS = 80.0F;

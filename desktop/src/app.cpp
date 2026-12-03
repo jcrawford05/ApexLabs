@@ -17,12 +17,13 @@ const char* const kRegulations[] = {
 };
 const int kRegulationCount = 3;
 const char* const kReferenceLaps[] = {
+    "Real pole lap (OpenF1)",
     "Previous run, same car and track",
     "Fastest run, same car and track",
     "Fastest run, any car on this track",
     "Pinned run",
 };
-const int kReferenceLapCount = 4;
+const int kReferenceLapCount = 5;
 const char* const kKeepTelemetry[] = {
     "Last 10 runs",
     "Last 50 runs",
@@ -113,35 +114,19 @@ std::string FormatTemp(const App& app, float celsius) {
     return buffer;
 }
 
-namespace {
-
-std::string NowLabel() {
-    SDL_Time time = 0;
-    SDL_DateTime date_time{};
-    if (!SDL_GetCurrentTime(&time) || !SDL_TimeToDateTime(time, &date_time, true)) {
-        return "";
-    }
-    char buffer[16];
-    std::snprintf(buffer, sizeof(buffer), "%02d:%02d", date_time.hour, date_time.minute);
-    return buffer;
-}
-
-void LogActivity(App& app, const std::string& text, bool ok) {
-    app.import_log.insert(app.import_log.begin(), {text, ok, NowLabel()});
-    if (app.import_log.size() > 32) {
-        app.import_log.resize(32);
-    }
-}
-
-}  // namespace
+// app_storage.cpp: reads the database location, opens the database and
+// restores Settings and run history.
+void LoadStoredPreferences(App& app);
 
 bool App::Init(
     SDL_Window* app_window,
     SDL_GPUDevice* device,
-    const std::string& base_directory,
+    const std::string& base_dir,
     std::string& error) {
     window = app_window;
     gpu_device = device;
+    base_directory = base_dir;
+    LoadStoredPreferences(*this);
     saved_prefs = prefs;
     map_coloring = prefs.default_map_coloring;
     weather.preset = prefs.default_wet ? WeatherPreset::Wet : WeatherPreset::Dry;
@@ -331,50 +316,6 @@ void App::ShowToast(const std::string& text, double seconds) {
     toast_until = ImGui::GetTime() + seconds;
 }
 
-void App::SaveSetup() {
-    saved_vehicle = vehicle;
-    saved_track = track;
-    saved_weather = weather;
-    saved_surface = surface;
-    saved_sim = sim;
-    ShowToast("Setup saved.");
-}
-
-std::string App::ExportFolder() const {
-    char* path = SDL_GetPrefPath("ApexLabs", "ApexLabs");
-    if (!path) {
-        return {};
-    }
-    std::string folder = path;
-    SDL_free(path);
-    return folder;
-}
-
-void App::ExportRunJson() {
-    char name[64];
-    std::snprintf(name, sizeof(name), "run_%d.json", run.run_id);
-    ShowToast("JSON export isn't connected yet.");
-    LogActivity(*this, std::string("Export of ") + name + " isn't connected yet.", false);
-}
-
-void App::ExportCarJson() {
-    const std::string name = FileSlug(vehicle.name) + ".json";
-    ShowToast("JSON export isn't connected yet.");
-    LogActivity(*this, "Export of " + name + " isn't connected yet.", false);
-}
-
-void App::ExportTrackJson() {
-    const std::string name = FileSlug(track.name) + ".json";
-    ShowToast("JSON export isn't connected yet.");
-    LogActivity(*this, "Export of " + name + " isn't connected yet.", false);
-}
-
-void App::ImportFile(const std::string& path) {
-    const std::string file = path.substr(path.find_last_of("/\\") + 1);
-    ShowToast("Picked " + file + " — JSON parsing not yet implemented.", 4.0);
-    LogActivity(*this, file + ": JSON parsing not yet implemented.", false);
-}
-
 void App::OpenImportDialog() {
     static const SDL_DialogFileFilter filters[] = {
         {"Apex Labs JSON", "json"},
@@ -392,6 +333,7 @@ void App::OpenImportDialog() {
             }
             SDL_Event event{};
             event.type = *static_cast<Uint32*>(userdata);
+            event.user.code = 0;  // import file (1 = database folder)
             event.user.data1 = SDL_strdup(files[0]);
             if (!event.user.data1) {
                 return;

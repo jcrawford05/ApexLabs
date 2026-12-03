@@ -15,7 +15,7 @@ namespace apex::db {
 
 namespace {
 
-constexpr int kSchemaVersion = 3;  // matches PRAGMA user_version in schema.sql
+constexpr int kSchemaVersion = 4;  // matches PRAGMA user_version in schema.sql
 const char* const kCategories[] = {"aero", "engine", "tire", "chassis", "brakes"};
 
 // Placeholder regulation sets until the team sets real limits.
@@ -197,11 +197,29 @@ Database::Database(const std::string& db_path, const std::string& schema_sql_pat
         int version = SchemaVersion();
         if (version == 0) {
             CreateSchema(schema_sql_path);
-        } else if (version != kSchemaVersion) {
+        } else if (version < 3 || version > kSchemaVersion) {
             throw Error(db_path + " uses schema v" + std::to_string(version) + ", this build expects v" +
                         std::to_string(kSchemaVersion) + ". Delete it to start fresh.");
         }
-        // Future migrations go here: if (version < 4) { ...; Exec("PRAGMA user_version = 4"); }
+        if (version == 3) {
+            // v4: track map geometry, reference lap, corner direction, elevation.
+            Exec("BEGIN");
+            try {
+                Exec("ALTER TABLE courses ADD COLUMN geometry_json TEXT"
+                     " CHECK (geometry_json IS NULL OR json_valid(geometry_json))");
+                Exec("ALTER TABLE courses ADD COLUMN reference_lap_json TEXT"
+                     " CHECK (reference_lap_json IS NULL OR json_valid(reference_lap_json))");
+                Exec("ALTER TABLE course_segments ADD COLUMN direction TEXT"
+                     " CHECK (direction IS NULL OR direction IN ('left', 'right'))");
+                Exec("ALTER TABLE course_segments ADD COLUMN elevation_start_m REAL");
+                Exec("ALTER TABLE course_segments ADD COLUMN elevation_end_m REAL");
+                Exec("PRAGMA user_version = 4");
+                Exec("COMMIT");
+            } catch (...) {
+                Exec("ROLLBACK");
+                throw;
+            }
+        }
         Stmt q(db_, "SELECT component_type_id, name FROM component_types");
         while (q.Step()) type_ids_[Lower(q.ColText(1))] = q.ColInt(0);
     } catch (...) {
@@ -409,31 +427,42 @@ int64_t Database::SaveCourse(const json& course, bool is_template) {
 
     Savepoint sp(db_);
     std::optional<int64_t> id = IdByName("courses", "course_id", name);
-    std::string source = is_template ? "built-in" : course.value("source", std::string("user"));
-    if (!is_template && source == "built-in") source = "user";  // an exported built-in course is a user copy
+    std::string source = course.value("source", std::string(is_template ? "built-in" : "user"));
+    if (!is_template && (source == "built-in" || source == "openf1")) source = "user";  // an exported built-in course is a user copy
+    const json geometry = course.value("geometry", json());
+    const json reference = course.value("reference_lap", json());
     if (id) {
         Stmt ro(db_, "SELECT is_read_only FROM courses WHERE course_id = ?");
         ro.Int(1, *id).Step();
         if (ro.ColInt(0)) throw Error("Course \"" + name + "\" is built in and read-only. Save it under a new name.");
-        Stmt up(db_, "UPDATE courses SET country = ?, openf1_circuit_key = ?, source = ? WHERE course_id = ?");
+        Stmt up(db_, "UPDATE courses SET country = ?, openf1_circuit_key = ?, source = ?, geometry_json = ?,"
+                     " reference_lap_json = ? WHERE course_id = ?");
         up.Json(1, course.value("country", json())).Json(2, course.value("openf1_circuit_key", json()))
-            .Text(3, source).Int(4, *id).Run();
+            .Text(3, source);
+        geometry.is_null() ? up.Null(4) : up.Text(4, geometry.dump());
+        reference.is_null() ? up.Null(5) : up.Text(5, reference.dump());
+        up.Int(6, *id).Run();
     } else {
-        Stmt ins(db_, "INSERT INTO courses (name, country, openf1_circuit_key, source, is_template, is_read_only)"
-                      " VALUES (?, ?, ?, ?, ?, ?)");
+        Stmt ins(db_, "INSERT INTO courses (name, country, openf1_circuit_key, source, is_template, is_read_only,"
+                      " geometry_json, reference_lap_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         ins.Text(1, name).Json(2, course.value("country", json())).Json(3, course.value("openf1_circuit_key", json()))
-            .Text(4, source).Int(5, is_template ? 1 : 0).Int(6, is_template ? 1 : 0).Run();
+            .Text(4, source).Int(5, is_template ? 1 : 0).Int(6, is_template ? 1 : 0);
+        geometry.is_null() ? ins.Null(7) : ins.Text(7, geometry.dump());
+        reference.is_null() ? ins.Null(8) : ins.Text(8, reference.dump());
+        ins.Run();
         id = sqlite3_last_insert_rowid(db_);
     }
 
     // Update segments in place, keyed by sequence number, so segment_ids that
     // run results point at survive an edit.
     Stmt seg(db_,
-             "INSERT INTO course_segments (course_id, sequence_number, name, segment_type, sector_number, length_m, radius_m)"
-             " VALUES (?, ?, ?, ?, ?, ?, ?)"
+             "INSERT INTO course_segments (course_id, sequence_number, name, segment_type, sector_number, length_m,"
+             "   radius_m, direction, elevation_start_m, elevation_end_m)"
+             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
              " ON CONFLICT (course_id, sequence_number) DO UPDATE SET name = excluded.name,"
              "   segment_type = excluded.segment_type, sector_number = excluded.sector_number,"
-             "   length_m = excluded.length_m, radius_m = excluded.radius_m");
+             "   length_m = excluded.length_m, radius_m = excluded.radius_m, direction = excluded.direction,"
+             "   elevation_start_m = excluded.elevation_start_m, elevation_end_m = excluded.elevation_end_m");
     std::set<int64_t> seqs;
     for (const auto& s : segs) {
         const json& seq = Require(s, "seq", "A segment of \"" + name + "\"");
@@ -442,7 +471,10 @@ int64_t Database::SaveCourse(const json& course, bool is_template) {
             .Json(4, Require(s, "type", "Segment " + seq.dump()))
             .Json(5, Require(s, "sector", "Segment " + seq.dump()))
             .Json(6, Require(s, "length_m", "Segment " + seq.dump()))
-            .Json(7, s.value("radius_m", json()));
+            .Json(7, s.value("radius_m", json()))
+            .Json(8, s.value("direction", json()))
+            .Json(9, s.value("elevation_start_m", json()))
+            .Json(10, s.value("elevation_end_m", json()));
         try {
             seg.Run();
         } catch (const Error& e) {
@@ -468,13 +500,16 @@ int64_t Database::SaveCourse(const json& course, bool is_template) {
 }
 
 std::optional<json> Database::LoadCourse(const std::string& name) const {
-    Stmt q(db_, "SELECT course_id, country, openf1_circuit_key, source FROM courses WHERE name = ?"
-                " ORDER BY course_id LIMIT 1");
+    Stmt q(db_, "SELECT course_id, country, openf1_circuit_key, source, geometry_json, reference_lap_json"
+                " FROM courses WHERE name = ? ORDER BY course_id LIMIT 1");
     q.Text(1, name);
     if (!q.Step()) return std::nullopt;
     json c = {{"schema_version", 1}, {"name", name}, {"country", q.ColJson(1)},
               {"openf1_circuit_key", q.ColJson(2)}, {"source", q.ColJson(3)}};
-    Stmt s(db_, "SELECT sequence_number, name, segment_type, sector_number, length_m, radius_m"
+    if (!q.IsNull(4)) c["geometry"] = json::parse(q.ColText(4));
+    if (!q.IsNull(5)) c["reference_lap"] = json::parse(q.ColText(5));
+    Stmt s(db_, "SELECT sequence_number, name, segment_type, sector_number, length_m, radius_m, direction,"
+                "       elevation_start_m, elevation_end_m"
                 " FROM course_segments WHERE course_id = ? ORDER BY sequence_number");
     s.Int(1, q.ColInt(0));
     json segs = json::array();
@@ -482,6 +517,9 @@ std::optional<json> Database::LoadCourse(const std::string& name) const {
         json seg = {{"seq", s.ColInt(0)}, {"name", s.ColJson(1)}, {"type", s.ColText(2)},
                     {"sector", s.ColInt(3)}, {"length_m", s.ColReal(4)}};
         if (!s.IsNull(5)) seg["radius_m"] = s.ColReal(5);
+        if (!s.IsNull(6)) seg["direction"] = s.ColText(6);
+        if (!s.IsNull(7)) seg["elevation_start_m"] = s.ColReal(7);
+        if (!s.IsNull(8)) seg["elevation_end_m"] = s.ColReal(8);
         segs.push_back(seg);
     }
     c["segments"] = segs;

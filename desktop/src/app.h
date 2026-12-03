@@ -2,9 +2,12 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "apex_db.h"
 #include "run_result.h"
 #include "textures.h"
 #include "track_setup.h"
@@ -57,7 +60,7 @@ struct Preferences {
     bool default_wet = false;
     float default_air_c = 24.0F;
     float default_track_c = 38.0F;
-    int reference_lap = 0;  // index into kReferenceLaps
+    int reference_lap = 0;  // index into kReferenceLaps; 0 = real pole lap
     SpeedUnit speed_unit = SpeedUnit::Kmh;
     TempUnit temp_unit = TempUnit::C;
     MapColoring default_map_coloring = MapColoring::DeltaVsReference;
@@ -101,8 +104,8 @@ struct App {
 
     Vehicle vehicle;
     Vehicle saved_vehicle;
-    Track track = MakeDemoCircuit();
-    Track saved_track = MakeDemoCircuit();
+    Track track;        // set from the database (or the bundled default) at Init
+    Track saved_track;
     Weather weather;
     Weather saved_weather;
     SurfaceSettings surface;
@@ -111,8 +114,19 @@ struct App {
     SimulationSettings saved_sim;
     Preferences prefs;
     Preferences saved_prefs;
-    RunResult run = MakeSampleRun();
-    std::vector<RunSummary> history = MakeSampleHistory();
+    RunResult run;      // empty until a run is simulated or opened
+    // Car snapshot taken when `run` was simulated (saved with it later).
+    nlohmann::json run_car;
+    std::vector<RunSummary> history;  // newest first, from the database
+    std::vector<apex::db::CarRow> saved_cars;
+    std::vector<apex::db::CourseRow> saved_courses;
+
+    // Local SQLite storage (database/src/apex_db.h). Null if it couldn't open;
+    // the app then keeps working with nothing saved.
+    std::unique_ptr<apex::db::Database> db;
+    std::string db_error;
+    std::string base_directory;
+    int pending_delete_run = 0;  // Run history: first click arms, second deletes
     std::vector<LogEntry> import_log;
     uint32_t import_event = 0;
     SDL_Window* window = nullptr;
@@ -121,8 +135,8 @@ struct App {
     TraceChannel trace_channel = TraceChannel::Speed;
     int open_section = -1;
     int hover_section = -1;
-    int compare_a = 42;
-    int compare_b = 41;
+    int compare_a = 0;
+    int compare_b = 0;
 
     std::string toast;
     double toast_until = 0.0;
@@ -149,6 +163,25 @@ struct App {
     void GoTo(Screen destination);
     void ShowToast(const std::string& text, double seconds = 3.0);
     void SaveSetup();
+
+    // ---- Storage ----
+    bool OpenDatabase();               // opens prefs.database_path
+    void RefreshHistory();             // history, saved cars and courses
+    void RunSimulation();              // builds the run (sample until the engine lands)
+    bool SaveCurrentRun();             // writes `run` + `run_car` to the database
+    void OpenRun(int run_id);          // loads a saved run into Results
+    bool DeleteRun(int run_id);
+    void LoadSavedCar(const std::string& name);
+    void LoadSavedTrack(const std::string& name);
+    void ApplySettings(const Preferences& previous);  // after Settings > Save
+    void ChooseDatabaseFolder();       // folder picker for Settings
+    void SetDatabaseFolder(const std::string& folder);
+    bool EnsureTrackSaved(std::string* error);
+    void SelectTrack(const std::string& name);  // Track Setup > Circuit
+    // The track a run was on (the current track, or loaded from the database).
+    const Track& TrackFor(const std::string& name);
+    std::map<std::string, Track> track_cache;
+    nlohmann::json CurrentCarJson() const;
 
     std::string ExportFolder() const;
     void ExportRunJson();

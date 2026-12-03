@@ -1,4 +1,4 @@
--- Apex Labs database schema (v3): the team spreadsheet "Apex_Labs_Database_Schema.xlsx",
+-- Apex Labs database schema (v4): the team spreadsheet "Apex_Labs_Database_Schema.xlsx",
 -- written for SQLite (the database ships inside the app as one file).
 --
 -- Type mapping from the spreadsheet's MySQL notation:
@@ -12,7 +12,7 @@
 -- Choices the spreadsheet leaves open are marked "-- added:" below.
 -- Every connection must run `PRAGMA foreign_keys = ON;` (SQLite leaves it off by default).
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 -- ---------------------------------------------------------------------------
 CREATE TABLE regulations (
@@ -32,6 +32,8 @@ CREATE TABLE courses (
     country             TEXT,                                                  -- NULL for fictional circuits
     openf1_circuit_key  INTEGER UNIQUE CHECK (openf1_circuit_key IS NULL OR openf1_circuit_key >= 0),
     source              TEXT,                                                  -- user, openf1, built-in
+    geometry_json       TEXT CHECK (geometry_json IS NULL OR json_valid(geometry_json)),          -- added v4: map centre line {"step_m", "points": [[x, y, z], ...]}
+    reference_lap_json  TEXT CHECK (reference_lap_json IS NULL OR json_valid(reference_lap_json)),  -- added v4: real lap the course was built from
     is_template         INTEGER NOT NULL DEFAULT 0 CHECK (is_template IN (0, 1)),
     is_read_only        INTEGER NOT NULL DEFAULT 0 CHECK (is_read_only IN (0, 1)),
     created_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -47,6 +49,9 @@ CREATE TABLE course_segments (
     sector_number    INTEGER NOT NULL CHECK (sector_number BETWEEN 1 AND 255),
     length_m         REAL NOT NULL CHECK (length_m > 0),
     radius_m         REAL CHECK (radius_m IS NULL OR radius_m > 0),            -- used for corners
+    direction        TEXT CHECK (direction IS NULL OR direction IN ('left', 'right')),  -- added v4: corners
+    elevation_start_m REAL,                                                    -- added v4: metres above the course's lowest point
+    elevation_end_m   REAL,                                                    -- added v4
     created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (course_id, sequence_number),
     CHECK (segment_type <> 'corner' OR radius_m IS NOT NULL)                  -- added: a corner needs a radius

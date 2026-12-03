@@ -237,10 +237,7 @@ float SetupColumnWidth(float design_width, float available) {
 }
 
 void RunSimulationAction(App& app) {
-    app.GoTo(Screen::Results);
-    app.ShowToast(
-        "The physics engine isn't connected yet, so this shows sample Run #42.",
-        4.0);
+    app.RunSimulation();
 }
 
 }  // namespace setup_ui

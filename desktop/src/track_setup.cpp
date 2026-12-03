@@ -3,24 +3,16 @@
 #include <algorithm>
 #include <cmath>
 
-Track MakeDemoCircuit() {
-    Track track;
-    track.name = "Demo Circuit";
-    track.segments = {
-        {1, "Main straight", SegmentType::Straight, 1, 900.0F},
-        {2, "T1 braking", SegmentType::Braking, 1, 110.0F},
-        {3, "T1 hairpin", SegmentType::Corner, 1, 90.0F, 25.0F},
-        {4, "Short straight", SegmentType::Straight, 1, 450.0F},
-        {5, "T2 sweeper", SegmentType::Corner, 2, 300.0F, 180.0F},
-        {6, "Hill straight", SegmentType::Straight, 2, 600.0F},
-        {7, "T3 braking", SegmentType::Braking, 2, 80.0F},
-        {8, "T3 left", SegmentType::Corner, 2, 120.0F, 60.0F},
-        {9, "Top straight", SegmentType::Straight, 3, 700.0F},
-        {10, "T4 braking", SegmentType::Braking, 3, 100.0F},
-        {11, "T4 left", SegmentType::Corner, 3, 150.0F, 40.0F},
-        {12, "Final straight", SegmentType::Straight, 3, 400.0F},
-    };
-    return track;
+float Track::ElevationRangeM() const {
+    float low = 0.0F;
+    float high = 0.0F;
+    bool any = false;
+    for (const TrackPoint& p : geometry) {
+        low = any ? std::min(low, p.z) : p.z;
+        high = any ? std::max(high, p.z) : p.z;
+        any = true;
+    }
+    return high - low;
 }
 
 float Track::LengthM() const {

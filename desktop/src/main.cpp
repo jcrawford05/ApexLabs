@@ -151,7 +151,12 @@ int main(int, char**) {
             }
             if (app.import_event != 0 && event.type == app.import_event &&
                 event.user.data1) {
-                app.ImportFile(static_cast<const char*>(event.user.data1));
+                const char* picked = static_cast<const char*>(event.user.data1);
+                if (event.user.code == 1) {
+                    app.SetDatabaseFolder(picked);
+                } else {
+                    app.ImportFile(picked);
+                }
                 SDL_free(event.user.data1);
             }
         }
