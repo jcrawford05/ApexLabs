@@ -31,7 +31,7 @@ def summarize(
     """Plain-ASCII summary of the loaded inputs, in the units the UI shows."""
     setup = car.setup
     parts = [
-        ("chassis", car.chassis.name, car.chassis.m_base_kg),
+        ("chassis", car.chassis.name, car.chassis.mass_kg),
         ("driver", "", car.chassis.driver_mass_kg),
         ("power unit", car.power_unit.name, car.power_unit.mass_kg),
         ("tires", car.tire.name, car.tire.mass_kg),
@@ -46,8 +46,7 @@ def summarize(
         f"  wings {units.rad_to_deg(setup.front_wing_rad):.1f} / "
         f"{units.rad_to_deg(setup.rear_wing_rad):.1f} deg, "
         f"ride height {units.m_to_mm(setup.front_ride_height_m):.0f} / "
-        f"{units.m_to_mm(setup.rear_ride_height_m):.0f} mm, "
-        f"floor {units.frac_to_pct(setup.floor_setting):.0f} %",
+        f"{units.m_to_mm(setup.rear_ride_height_m):.0f} mm",
         f"  pressures {units.pa_to_psi(setup.pressure_front_pa):.1f} / "
         f"{units.pa_to_psi(setup.pressure_rear_pa):.1f} psi, "
         f"map {setup.power_map}, final drive {setup.final_drive:.2f}, "
@@ -148,6 +147,16 @@ def _straight_line(args: argparse.Namespace) -> int:
     print(
         f"  drag area {r.drag_area_m2:.2f} m^2, "
         f"air density {r.air_density_kg_m3:.4f} kg/m^3"
+    )
+    print(
+        f"  floor load {r.floor_load_n:.0f} N "
+        f"({units.frac_to_pct(r.floor_load_fraction):.0f} % of downforce) at 250 km/h, "
+        f"stall margin {units.m_to_mm(r.floor_stall_margin_m):.1f} mm at top speed"
+    )
+    print(
+        f"  braking {r.max_deceleration_m_s2 / units.G:.2f} g at 250 km/h, "
+        f"bias {units.frac_to_pct(r.brake_bias_front):.1f} % front "
+        f"(ideal {units.frac_to_pct(r.ideal_brake_bias_front):.1f} %): {r.brake_balance}"
     )
     print(
         f"  peak power {units.w_to_kw(r.peak_power_w):.0f} kW ({car.setup.power_map} map), "

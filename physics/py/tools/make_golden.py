@@ -17,7 +17,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from apexphys import __version__, powertrain, solver, straight_line
+from apexphys import __version__, loads, powertrain, solver, straight_line, tire
 from apexphys.atmosphere import air_density
 from apexphys.mass import mass_properties
 from apexphys.params import (
@@ -111,6 +111,21 @@ def _function_cases(car, case) -> list[dict]:
                 powertrain.gear_force(car, v, gear),
             )
 
+    for load_n in (1000.0, 2500.0, 4000.0, 6000.0, 9000.0):
+        for pressure_pa in (case.ambient_pressure_pa + 140000.0, case.ambient_pressure_pa + 170000.0):
+            add(
+                "friction_coefficient",
+                {"pressure_abs_pa": pressure_pa, "load_n": load_n},
+                tire.friction_coefficient(car.tire, pressure_pa, load_n),
+            )
+
+    for v in SPEEDS:
+        for a_x in (-40.0, 0.0, 15.0):
+            args = {"v_m_s": v, "a_x_m_s2": a_x}
+            front, rear = loads.axle_loads(case, v, a_x)
+            add("axle_loads", args, {"front_n": front, "rear_n": rear})
+            add("grip_capacity", args, loads.grip_capacity(case, v, a_x))
+
     for v in SPEEDS:
         args = {"v_m_s": v}
         add("select_gear", args, powertrain.select_gear(car, v))
@@ -129,6 +144,18 @@ def _function_cases(car, case) -> list[dict]:
         for v in SPEEDS:
             args = {"v_m_s": v, "curvature_per_m": curvature}
             add("lateral_use", args, solver.lateral_use(case, v, curvature))
+            brake = solver.brake_state(case, v, curvature)
+            add(
+                "brake_state",
+                args,
+                {
+                    "force_n": brake.force_n,
+                    "front_load_n": brake.front_load_n,
+                    "rear_load_n": brake.rear_load_n,
+                    "limiting_axle": brake.limiting_axle,
+                    "ideal_bias_front": brake.ideal_bias_front,
+                },
+            )
             add("max_acceleration", args, solver.max_acceleration(case, v, curvature))
             add("max_deceleration", args, solver.max_deceleration(case, v, curvature))
 

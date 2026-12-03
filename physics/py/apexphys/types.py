@@ -29,18 +29,56 @@ class TireCompound:
     name: str
     short_name: str
     mass_kg: float  # nominal mass of the full set of four
-    mu_ref: float
-    t_opt_k: float
+    peak_grip_coeff: float  # database name; the friction coefficient mu_ref of C4
+    optimal_temp_k: float  # database: optimal_temp_c
     wear_rate_per_m: float
+    load_sensitivity: float  # k_ls: fractional grip lost per reference load of extra load
+    reference_load_n: float  # F_ref: load per tire at which the friction coefficient is mu_ref
+    optimal_pressure_pa: float  # p_opt, cold, absolute
+    pressure_loss_per_pa2: float  # k_p: grip lost per Pa^2 away from p_opt
+
+
+@dataclass(frozen=True)
+class Wing:
+    """One wing (C2): a finite wing in free air, with an optional ground effect."""
+
+    area_m2: float  # reference (plan) area A
+    aspect_ratio: float  # AR
+    efficiency: float  # Oswald-type e in the induced drag
+    cd0: float  # profile drag coefficient
+    zero_lift_angle_rad: float  # alpha_0, negative for a cambered wing
+    stall_angle_rad: float  # alpha is clamped here (linear region only)
+    lift_slope_per_rad: float  # 2D slope a_0, 2 pi in thin-airfoil theory
+    ground_effect_gain: float  # CL rises by this fraction per unit of relative height lost
+    ref_height_m: float  # ride height at which the ground effect is 1 (0 = none)
+
+
+@dataclass(frozen=True)
+class Floor:
+    """The underbody (C2): its downforce is an outcome of ride height and rake."""
+
+    area_m2: float
+    cl_ref: float  # C_L at the reference ride height and rake, before the era scale
+    cd0: float
+    drag_k: float  # k_f in C_D = cd0 + k_f * C_L^2
+    aero_balance_front: float  # share of floor downforce on the front axle
+    ref_height_m: float  # front ride height at which the floor curve is 1
+    peak_height_m: float  # below this the floor gains nothing more
+    stall_height_m: float  # below this the floor collapses
+    collapse_width_m: float  # downforce reaches zero this far below stall_height_m
+    ground_effect_gain: float
+    ref_rake_rad: float
+    rake_gain_per_rad: float
 
 
 @dataclass(frozen=True)
 class AeroPackage:
     name: str
     mass_kg: float
-    drag_area_m2: float  # C_D * A
-    downforce_area_m2: float  # C_L * A, positive = downforce
-    balance_front: float  # fraction of downforce on the front axle
+    front_wing: Wing
+    rear_wing: Wing
+    floor: Floor
+    body_drag_area_m2: float  # C_D * A of body, wheels and cooling (no lift)
 
 
 POSITION_PARTS = (
@@ -58,11 +96,13 @@ POSITION_PARTS = (
 @dataclass(frozen=True)
 class Chassis:
     name: str
-    m_base_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
+    mass_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
     driver_mass_kg: float  # driver, seat and kit
     wheelbase_m: float
     cg_height_m: float
     tire_radius_m: float
+    front_ride_stiffness_n_per_m: float  # axle spring plus tire, for the ride height drop
+    rear_ride_stiffness_n_per_m: float
     # Longitudinal position of each part, as a fraction of the wheelbase
     # behind the front axle. Keys: POSITION_PARTS.
     position_frac: dict[str, float]
@@ -109,7 +149,6 @@ class CarSetup:
     rear_wing_rad: float
     front_ride_height_m: float
     rear_ride_height_m: float
-    floor_setting: float  # 0..1
     pressure_front_pa: float  # cold, gauge
     pressure_rear_pa: float  # cold, gauge
     power_map: str
@@ -158,6 +197,12 @@ class TrackModel:
 
     name: str
     segments: tuple[TrackSegment, ...]
+    # Optional (x, y) outline in metres, evenly spaced, from the start line round
+    # the lap (the closing step back to the start is implied). When present the
+    # solver takes the curvature from it and the segments only name the parts.
+    geometry_m: tuple[tuple[float, float], ...] | None = None
+    # Height in metres of each outline point, when the outline has them.
+    elevation_m: tuple[float, ...] | None = None
 
     @property
     def length_m(self) -> float:

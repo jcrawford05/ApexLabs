@@ -56,13 +56,25 @@ def test_parameter_values_are_converted_to_si(data):
     assert engine.torque_curve[-1][0] == pytest.approx(engine.max_omega_rad_s)
     assert units.rad_s_to_rpm(engine.max_omega_rad_s) == pytest.approx(15000.0)
     medium = data.tire_compounds["Medium Compound"]
-    assert medium.t_opt_k == pytest.approx(373.15)
+    assert medium.optimal_temp_k == pytest.approx(373.15)
     assert medium.wear_rate_per_m == pytest.approx(2.5e-6)
 
 
 def test_compound_grip_ordering(data):
-    mu = [data.tire_compounds[f"{n} Compound"].mu_ref for n in ("Soft", "Medium", "Hard")]
+    mu = [data.tire_compounds[f"{n} Compound"].peak_grip_coeff for n in ("Soft", "Medium", "Hard")]
     assert mu == sorted(mu, reverse=True)
+
+
+def test_compound_load_and_pressure_parameters(data):
+    medium = data.tire_compounds["Medium Compound"]
+    assert medium.load_sensitivity == 0.15
+    assert medium.reference_load_n == 4000.0
+    assert medium.optimal_pressure_pa == pytest.approx(
+        units.psi_to_pa(22.0) + units.STANDARD_SEA_LEVEL_PRESSURE_PA
+    )
+    assert medium.pressure_loss_per_pa2 == pytest.approx(0.002 / units.PA_PER_PSI**2)
+    for compound in data.tire_compounds.values():
+        assert 0.0 <= compound.load_sensitivity < 1.0
 
 
 def test_default_era_rules(data):
@@ -183,9 +195,9 @@ def test_sample_car(data):
     assert car.era.name == "Apex 2026 Default"
     assert car.power_unit.name == "V6 Hybrid Spec B"
     assert car.tire.short_name == "Medium"
-    assert car.aero.drag_area_m2 == 1.10
+    assert car.aero.body_drag_area_m2 == 0.81
     assert car.chassis.wheelbase_m == 3.40
-    assert car.chassis.m_base_kg == 540.0
+    assert car.chassis.mass_kg == 540.0
     assert car.chassis.driver_mass_kg == 82.0
     assert car.brakes.mass_kg == 40.0
 
@@ -195,10 +207,75 @@ def test_sample_car_setup_is_si(data):
     assert units.rad_to_deg(setup.front_wing_rad) == pytest.approx(8.0)
     assert units.rad_to_deg(setup.rear_wing_rad) == pytest.approx(12.0)
     assert setup.front_ride_height_m == pytest.approx(0.031)
-    assert setup.floor_setting == pytest.approx(0.62)
     assert setup.pressure_front_pa == pytest.approx(22.5 * 6894.757)
     assert setup.pressure_rear_pa == pytest.approx(21.8 * 6894.757)
     assert setup.ballast_kg == 5.0
+
+
+def test_legacy_floor_load_key_is_ignored(tmp_path, data):
+    """Older car files carry floor_load_pct; floor load is now calculated."""
+    with_key = load_car(SAMPLE_CAR, data)
+    assert read_json(SAMPLE_CAR)["setup"]["floor_load_pct"] == 62.0
+
+    def edit(doc):
+        del doc["setup"]["floor_load_pct"]
+
+    without_key = load_car(edited_car(tmp_path, edit), data)
+    assert without_key.setup == with_key.setup
+    assert not hasattr(with_key.setup, "floor_setting")
+
+
+def test_aero_package_elements_are_converted_to_si(data):
+    package = data.aero_packages["Low Downforce Package"]
+    assert package.front_wing.area_m2 == 0.80
+    assert units.rad_to_deg(package.front_wing.zero_lift_angle_rad) == pytest.approx(-4.0)
+    assert units.rad_to_deg(package.front_wing.stall_angle_rad) == pytest.approx(20.0)
+    assert package.front_wing.ref_height_m == pytest.approx(0.031)
+    assert package.rear_wing.ref_height_m == 0.0  # the rear wing has no ground effect
+    assert package.rear_wing.ground_effect_gain == 0.0
+    floor = package.floor
+    assert floor.stall_height_m == pytest.approx(0.020)
+    assert floor.stall_height_m < floor.peak_height_m < floor.ref_height_m
+    assert units.rad_to_deg(floor.ref_rake_rad) == pytest.approx(0.792)
+
+
+def test_chassis_carries_the_ride_stiffness(data):
+    chassis = data.chassis["Standard Monocoque"]
+    assert chassis.front_ride_stiffness_n_per_m == 1.0e6
+    assert chassis.rear_ride_stiffness_n_per_m == 1.5e6
+
+
+def aero_rows(tmp_path, edit):
+    data_dir = tmp_path / "data"
+    shutil.copytree(DEFAULT_DATA_DIR, data_dir)
+    doc = read_json(data_dir / "aero_packages.json")
+    edit(doc["aero_packages"][0])
+    write_json(data_dir / "aero_packages.json", doc)
+    return data_dir
+
+
+def test_floor_heights_must_be_ordered(tmp_path):
+    def edit(row):
+        row["aero_floor_stall_height_mm"] = 30.0  # above the peak height
+
+    with pytest.raises(ParamError, match="stall <= peak <= ref"):
+        load_physics_data(aero_rows(tmp_path, edit))
+
+
+def test_missing_aero_field_is_named(tmp_path):
+    def edit(row):
+        del row["aero_front_wing_aspect_ratio"]
+
+    with pytest.raises(ParamError, match="missing 'aero_front_wing_aspect_ratio'"):
+        load_physics_data(aero_rows(tmp_path, edit))
+
+
+def test_wing_stall_angle_must_exceed_the_zero_lift_angle(tmp_path):
+    def edit(row):
+        row["aero_rear_wing_stall_angle_deg"] = -5.0
+
+    with pytest.raises(ParamError, match="aero_rear_wing_stall_angle_deg"):
+        load_physics_data(aero_rows(tmp_path, edit))
 
 
 def test_setup_fields_missing_from_the_file_use_ui_defaults(data):

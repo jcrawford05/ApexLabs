@@ -6,14 +6,28 @@ defines the phases named below. The model equations are in
 
 ## State
 
-- Branch `phy-model-prelim`, working tree clean. P0, P1 and P2 are each one commit.
-- **Done:** Track P phases P0 (scaffold), P1 (straight line), P2 (lap solver and
-  golden files). 151 pytest tests pass.
-- **Not started:** P3 onward, all of Track D (OpenF1), all of Track C (C++ port
-  and desktop). There is no C++ under `physics/` yet.
-- **Next:** not chosen. The plan's critical path is C0 then C1 (C++ scaffold,
-  port of P1 and P2 against `physics/golden`). The alternative is P3 (load
-  transfer, brake bias, ride-height aero, load sensitivity) in Python.
+- **Core model done in Python (plan `Physics-Model-Core-Completion-Plan.md`, steps 1 to 6).**
+  C1 to C8 are implemented and tested: bottom-up mass and CG, element aero with
+  dynamic ride height and a calculated floor load, load transfer, load-sensitive
+  and pressure-sensitive tires, powertrain, resistances, braking with bias and
+  load transfer at the deceleration, and the three-pass solver. 308 pytest tests
+  pass here; 2 more (`test_cli.py`, which writes plots) need matplotlib and
+  fail where it is not installed.
+- **Track input.** A track file with a `geometry` outline (x, y, z every 10 m) gives
+  the solver its curvature and slope; the segment list only names the parts and
+  gives the sectors. The Demo Circuit has no outline and uses its corner radii.
+- **OpenF1 sanity bands** (`tests/validation`) are on. Three comparisons still
+  miss their band and are marked xfail with the reason in `KNOWN_GAPS`:
+  Monza slowest corner (97 against 73 km/h), Silverstone lap time (97.3 s
+  against 85.8 s) and Silverstone trace correlation (0.897 against 0.9). The
+  causes are the placeholder car (about half a 2024 car's downforce) and the
+  15 m outline smoothing; calibration is Track D.
+- **Not started:** Track D (OpenF1 calibration), Track C (C++ port and desktop),
+  second-tier modules (tire temperature and wear, brake thermal, fuel burn,
+  wind, multi-lap runs). There is no C++ under `physics/` yet, and the port
+  waits for J's go-ahead.
+- **Next:** J decides: port the Core to C++ against `physics/golden`, or start
+  calibration (Track D).
 
 ## Run it
 
@@ -25,7 +39,7 @@ From `physics/py` (the virtual environment is git-ignored; recreate it per `READ
 .venv\Scripts\python tools\make_golden.py
 ```
 
-Sample car on the Demo Circuit: flying lap 1:05.078, top speed 340 km/h (rev limit).
+Sample car on the Demo Circuit: flying lap 1:03.553, standing-start lap 1:08.573, top speed 340 km/h (rev limit).
 
 ## Decisions made
 
@@ -43,15 +57,17 @@ Sample car on the Demo Circuit: flying lap 1:05.078, top speed 340 km/h (rev lim
 - **Golden files gate changes.** `tests/regression` fails when the model or data
   no longer matches `physics/golden`. After an intended change, rerun
   `tools/make_golden.py` and say so in the commit.
-- **P2 simplifications that P3 replaces.** Braking uses the grip of all four
-  tyres with no bias; traction uses the static rear load; grip is a constant
-  per compound; aero uses the package's lumped coefficients, so wing angles,
-  ride heights and the floor setting have no effect yet.
-- **Effective mass in braking.** `solver.max_deceleration` divides by effective
-  mass, as the Core page says. Grip-limited braking should arguably use plain
-  mass. Revisit in P3.
+- **Data names.** Parameters use the database's names (snake_case, unit as the last
+  word: `peak_grip_coeff`, `optimal_temp_c`, `aero_balance_front`, `mass_kg`,
+  `tire_load_sensitivity_k`, ...), because they will move into the SQL tables. The
+  setup's `floor_load_pct` is ignored by the loader: floor load is a calculated
+  readout, not a setting.
+- **Braking uses plain mass.** `solver.max_deceleration` divides by the plain mass,
+  not the effective mass (reason in `braking.py`).
+- **Golden files** are regenerated at each step that changes output, after a
+  before and after review of the reference lap (the plan's section 4 table).
 - **Not modelled.** ERS-K speed taper and energy limits, shift time loss,
-  multi-lap runs (`SolverConfig.laps` is ignored), wind, grade.
+  multi-lap runs (`SolverConfig.laps` is ignored), wind, banking, the load change over crests and compressions.
 
 ## Open items for the team
 

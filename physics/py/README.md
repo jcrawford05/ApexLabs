@@ -26,6 +26,23 @@ py -3.12 -m venv .venv
 `straight-line` prints mass, top speed and standing-start times, and with
 `--plots` writes the tractive-force diagram and the acceleration run.
 
+## What is in the package
+
+| Module | Core part |
+|---|---|
+| `mass.py` | C1 mass, CG, weight distribution |
+| `aero.py` | C2 element aero, ground effect, dynamic ride height, speed table |
+| `loads.py` | C3 axle loads, load transfer, traction fixed point |
+| `tire.py` | C4 load- and pressure-sensitive friction, friction ellipse |
+| `powertrain.py`, `resistance.py` | C5 drive force, C6 drag and rolling resistance |
+| `braking.py` | C7 brake bias, axle limits, balance |
+| `solver.py`, `track.py` | C8 corner, forward and backward passes; outline curvature and slope |
+| `readouts.py` | Setup screen readouts (mass, rake, drag area, floor load, braking, balance, top speed) |
+
+Tests: `tests/unit` (closed-form checks per module), `tests/property`
+(monotonicity, convergence, determinism), `tests/regression` (golden files) and
+`tests/validation` (OpenF1 sanity bands, fixtures in `tests/fixtures/openf1`).
+
 ## Golden files
 
 `physics/golden/*.json` holds this package's outputs for fixed inputs. The C++

@@ -1,14 +1,16 @@
 """Straight-line performance: forces, top speed and the acceleration run.
 
 This is the phase P1 end-to-end check of C1, C2, C5 and C6. The forces here
-are the ones the C8 forward pass uses on a straight. Until load transfer (C3,
-phase P3) the traction limit uses the static rear axle load plus rear
-downforce, which understates grip at launch.
+are the ones the C8 forward pass uses on a straight. The traction limit
+includes the load the car's own acceleration moves onto the rear axle (C3)
+and the load sensitivity of the tire (C4).
 """
 
+import math
 from dataclasses import dataclass
+from functools import cached_property
 
-from apexphys import aero, powertrain, resistance
+from apexphys import aero, loads, powertrain, resistance
 from apexphys.atmosphere import environment_air_density
 from apexphys.mass import MassProperties, mass_properties
 from apexphys.types import Calibration, CarParams, Environment
@@ -21,6 +23,13 @@ class StraightLineCase:
     mass: MassProperties
     rho: float
     cal: Calibration
+    ambient_pressure_pa: float  # tire pressures are cold gauge; C4 uses them absolute
+
+    @cached_property
+    def aero_table(self) -> aero.AeroTable:
+        """Aero coefficients over speed for this car and air density (C2)."""
+        v_max = 1.1 * powertrain.gear_speed_limit(self.car, powertrain.gear_count(self.car))
+        return aero.build_table(self.car, self.rho, v_max)
 
 
 def make_case(
@@ -31,21 +40,36 @@ def make_case(
         mass=mass_properties(car, fuel_kg),
         rho=environment_air_density(env),
         cal=cal,
+        ambient_pressure_pa=env.sea_level_pressure_pa,
     )
 
 
-def traction_limit(case: StraightLineCase, v: float) -> float:
-    """Largest drive force the rear tires can transmit (rear-wheel drive)."""
-    _, rear_downforce = aero.axle_downforce(case.car.aero, case.rho, v)
-    return case.car.tire.mu_ref * (case.mass.static_rear_load_n + rear_downforce)
+def slope_force(case: StraightLineCase, grade: float) -> float:
+    """Component of the weight along the track, positive uphill (rise over run ``grade``)."""
+    return case.mass.total_kg * G * grade / math.sqrt(1.0 + grade * grade)
+
+
+def traction_limit(
+    case: StraightLineCase, v: float, grip_left: float = 1.0, grade: float = 0.0
+) -> float:
+    """Largest drive force the rear tires can transmit (rear-wheel drive).
+
+    ``grip_left`` is the share of the grip the friction ellipse leaves after
+    cornering. The rear load includes the transfer the drive force causes,
+    which depends on the acceleration left after resistance and the slope.
+    """
+    gear = powertrain.select_gear(case.car, v)
+    m_eff = powertrain.effective_mass(case.car, case.mass.total_kg, gear)
+    resist = resistance_force(case, v) + slope_force(case, grade)
+    return loads.traction_limit(case, v, resist, m_eff, grip_left)
 
 
 def resistance_force(case: StraightLineCase, v: float) -> float:
     """Aerodynamic drag plus rolling resistance."""
-    normal_load = case.mass.total_kg * G + aero.downforce(case.car.aero, case.rho, v)
-    return aero.drag_force(
-        case.car.aero, case.rho, v
-    ) + resistance.rolling_resistance_force(case.cal, v, normal_load)
+    state = case.aero_table.at(v)
+    q = 0.5 * case.rho * v * v
+    normal_load = case.mass.total_kg * G + q * state.cla
+    return q * state.cda + resistance.rolling_resistance_force(case.cal, v, normal_load)
 
 
 def net_force(case: StraightLineCase, v: float) -> float:
