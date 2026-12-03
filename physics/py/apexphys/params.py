@@ -479,7 +479,43 @@ def load_track(path: Path | str) -> TrackModel:
                 radius_m=radius_m,
             )
         )
-    return TrackModel(name=_get(doc, "name", str(path)), segments=tuple(segments))
+    return TrackModel(
+        name=_get(doc, "name", str(path)),
+        segments=tuple(segments),
+        geometry_m=_geometry(doc, str(path)),
+        elevation_m=_elevation(doc),
+    )
+
+
+def _elevation(doc: dict) -> tuple[float, ...] | None:
+    """Heights from the third value of each outline point, or None unless every point has one."""
+    geometry = doc.get("geometry")
+    if geometry is None:
+        return None
+    points = geometry["points"]
+    if any(len(p) < 3 or isinstance(p[2], bool) or not isinstance(p[2], (int, float)) for p in points):
+        return None
+    return tuple(float(p[2]) for p in points)
+
+
+def _geometry(doc: dict, where: str) -> tuple[tuple[float, float], ...] | None:
+    """The optional ``geometry.points`` outline, as (x, y) pairs in metres."""
+    geometry = doc.get("geometry")
+    if geometry is None:
+        return None
+    points = _get(geometry, "points", f"{where}: geometry")
+    if not isinstance(points, list) or len(points) < 8:
+        raise ParamError(f"{where}: geometry 'points' must be a list of at least 8 points")
+    out = []
+    for i, point in enumerate(points):
+        if (
+            not isinstance(point, (list, tuple))
+            or len(point) < 2
+            or any(isinstance(c, bool) or not isinstance(c, (int, float)) for c in point[:2])
+        ):
+            raise ParamError(f"{where}: geometry points[{i}] must be [x, y, ...] numbers")
+        out.append((float(point[0]), float(point[1])))
+    return tuple(out)
 
 
 # ------------------------------------------------- environment and run setup

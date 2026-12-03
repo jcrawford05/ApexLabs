@@ -17,6 +17,7 @@ from apexphys.straight_line import (
     StraightLineCase,
     make_case,
     resistance_force,
+    slope_force,
     traction_limit,
 )
 from apexphys.track import TrackGrid, discretise
@@ -80,34 +81,54 @@ def lateral_use(case: StraightLineCase, v: float, curvature: float) -> float:
     return min(1.0, demand / loads.grip_capacity(case, v))
 
 
-def max_acceleration(case: StraightLineCase, v: float, curvature: float) -> float:
-    """Largest forward acceleration at ``v``. Negative when resistance exceeds the drive."""
+def max_acceleration(
+    case: StraightLineCase, v: float, curvature: float, grade: float = 0.0
+) -> float:
+    """Largest forward acceleration at ``v`` on a slope ``grade`` (rise over run).
+
+    Negative when resistance and the climb exceed the drive.
+    """
     grip_left = tire.longitudinal_fraction(lateral_use(case, v, curvature))
-    drive = min(powertrain.drive_force(case.car, v), traction_limit(case, v, grip_left))
+    drive = min(powertrain.drive_force(case.car, v), traction_limit(case, v, grip_left, grade))
     gear = powertrain.select_gear(case.car, v)
-    return (drive - resistance_force(case, v)) / powertrain.effective_mass(
+    return (drive - resistance_force(case, v) - slope_force(case, grade)) / powertrain.effective_mass(
         case.car, case.mass.total_kg, gear
     )
 
 
 def brake_state(
-    case: StraightLineCase, v: float, curvature: float, bias_front: float | None = None
+    case: StraightLineCase,
+    v: float,
+    curvature: float,
+    bias_front: float | None = None,
+    grade: float = 0.0,
 ) -> braking.BrakeState:
-    """Braking limit at ``v`` with the grip the cornering leaves (C7)."""
+    """Braking limit at ``v`` with the grip the cornering leaves (C7).
+
+    Drag, rolling resistance and an uphill slope all help the car slow down, so
+    they set the deceleration the load transfer follows.
+    """
     grip_left = tire.longitudinal_fraction(lateral_use(case, v, curvature))
-    return braking.brake_state(case, v, resistance_force(case, v), grip_left, bias_front)
+    retarding = resistance_force(case, v) + slope_force(case, grade)
+    return braking.brake_state(case, v, retarding, grip_left, bias_front)
 
 
-def max_brake_force(case: StraightLineCase, v: float, curvature: float) -> float:
-    """Largest braking force the tires transmit, drag and rolling resistance excluded."""
-    return brake_state(case, v, curvature).force_n
+def max_brake_force(
+    case: StraightLineCase, v: float, curvature: float, grade: float = 0.0
+) -> float:
+    """Largest braking force the tires transmit, drag, rolling resistance and slope excluded."""
+    return brake_state(case, v, curvature, grade=grade).force_n
 
 
-def max_deceleration(case: StraightLineCase, v: float, curvature: float) -> float:
-    """Largest deceleration at ``v``, as a positive number."""
+def max_deceleration(
+    case: StraightLineCase, v: float, curvature: float, grade: float = 0.0
+) -> float:
+    """Largest deceleration at ``v``, as a positive number (more uphill, less downhill)."""
     # Plain mass, not effective mass: see the braking module.
     return (
-        max_brake_force(case, v, curvature) + resistance_force(case, v)
+        max_brake_force(case, v, curvature, grade)
+        + resistance_force(case, v)
+        + slope_force(case, grade)
     ) / case.mass.total_kg
 
 
@@ -136,7 +157,7 @@ def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
         for k in range(n):
             i = (start + k) % n
             j = (i + 1) % n
-            v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], kappa[i]) * ds
+            v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], kappa[i], grid.grade(i)) * ds
             v[j] = min(limit[j], math.sqrt(max(0.0, v2)))
         if abs(v[start] - before) <= CONVERGED_M_S:
             break
@@ -148,7 +169,7 @@ def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
         for k in range(n):
             j = (start - k) % n
             i = (j - 1) % n
-            v2 = v[j] * v[j] + 2.0 * max_deceleration(case, v[j], kappa[i]) * ds
+            v2 = v[j] * v[j] + 2.0 * max_deceleration(case, v[j], kappa[i], grid.grade(i)) * ds
             v[i] = min(forward[i], math.sqrt(v2))
         if abs(v[start] - before) <= CONVERGED_M_S:
             break
@@ -162,7 +183,7 @@ def _standing_profile(
     n, ds = grid.n_steps, grid.ds_m
     v = [0.0]
     for i in range(n):
-        v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], grid.step_curvature[i]) * ds
+        v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], grid.step_curvature[i], grid.grade(i)) * ds
         v.append(min(flying[(i + 1) % n], math.sqrt(max(0.0, v2))))
     return v
 
@@ -186,6 +207,7 @@ def _build_solution(
     drive_n, brake_n, resist_n, downforce_n = [], [], [], []
     for i in range(n):
         v0, v1, kappa = v[i], v[i + 1], grid.step_curvature[i]
+        slope = slope_force(case, grid.grade(i))
         a = (v1 * v1 - v0 * v0) / (2.0 * ds)
         time.append(time[-1] + 2.0 * ds / (v0 + v1))
         gear = powertrain.select_gear(car, v0)
@@ -194,7 +216,7 @@ def _build_solution(
         # at the step's first node and the backward pass at its second, so
         # the channels use the same points.
         resist = resistance_force(case, v0)
-        force = powertrain.effective_mass(car, m, gear) * a + resist
+        force = powertrain.effective_mass(car, m, gear) * a + resist + slope
         if force >= 0.0:
             available = powertrain.drive_force(car, v0)
             drive_n.append(force)
@@ -204,8 +226,8 @@ def _build_solution(
         else:
             resist = resistance_force(case, v1)
             gear_1 = powertrain.select_gear(car, v1)
-            force = max(0.0, -(powertrain.effective_mass(car, m, gear_1) * a + resist))
-            available = max_brake_force(case, v1, kappa)
+            force = max(0.0, -(powertrain.effective_mass(car, m, gear_1) * a + resist + slope))
+            available = max_brake_force(case, v1, kappa, grid.grade(i))
             drive_n.append(0.0)
             brake_n.append(force)
             throttle.append(0.0)

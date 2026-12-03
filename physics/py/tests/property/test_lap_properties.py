@@ -78,3 +78,13 @@ def test_more_drag_lowers_top_speed_on_a_drag_limited_car(car, track, env, cal, 
 
 def test_same_inputs_give_identical_output(car, track, env, cal, config):
     assert solve_lap(car, track, env, cal, config) == solve_lap(car, track, env, cal, config)
+
+
+def test_lap_time_converges_as_the_step_shrinks(car, track, env, cal, config):
+    times = {
+        ds: lap_time(car, track, env, cal, replace(config, ds_m=ds)) for ds in (5.0, 2.0, 1.0)
+    }
+    # The step only moves where segment boundaries fall and how each step is integrated.
+    assert times[2.0] == pytest.approx(times[1.0], rel=5e-4)
+    assert times[5.0] == pytest.approx(times[1.0], rel=3e-3)
+

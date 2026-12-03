@@ -26,7 +26,7 @@ TRACE_POINTS = 500
 
 # Set to True when plan step 5 (solver on the new models) lands. Until then the
 # comparisons between model and data are expected to fail and are marked xfail.
-STEP_5_LANDED = False
+STEP_5_LANDED = True
 
 
 # ------------------------------------------------------------------- bands

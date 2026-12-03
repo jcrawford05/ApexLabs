@@ -197,6 +197,12 @@ class TrackModel:
 
     name: str
     segments: tuple[TrackSegment, ...]
+    # Optional (x, y) outline in metres, evenly spaced, from the start line round
+    # the lap (the closing step back to the start is implied). When present the
+    # solver takes the curvature from it and the segments only name the parts.
+    geometry_m: tuple[tuple[float, float], ...] | None = None
+    # Height in metres of each outline point, when the outline has them.
+    elevation_m: tuple[float, ...] | None = None
 
     @property
     def length_m(self) -> float:
