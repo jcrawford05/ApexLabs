@@ -30,6 +30,7 @@ from apexphys.types import (
 )
 from apexphys.units import G
 
+BISECTION_STEPS = 60
 MAX_PASSES = 50
 CONVERGED_M_S = 1e-9
 
@@ -39,7 +40,7 @@ CONVERGED_M_S = 1e-9
 
 def normal_load(case: StraightLineCase, v: float) -> float:
     """Total tire load: weight plus downforce."""
-    return case.mass.total_kg * G + aero.downforce(case.car.aero, case.rho, v)
+    return case.mass.total_kg * G + aero.downforce(case.aero_table, v)
 
 
 def corner_speed_limit(case: StraightLineCase, curvature: float) -> float:
@@ -52,10 +53,24 @@ def corner_speed_limit(case: StraightLineCase, curvature: float) -> float:
         return math.inf
     mu = tire.grip_coefficient(case.car)
     m = case.mass.total_kg
-    denominator = m * curvature - 0.5 * case.rho * case.car.aero.downforce_area_m2 * mu
-    if denominator <= 0.0:
+
+    def excess(v: float) -> float:
+        """Cornering force demanded minus the grip available at speed v."""
+        return m * v * v * curvature - mu * (m * G + aero.downforce(case.aero_table, v))
+
+    v_high = case.aero_table.v_max_m_s
+    if excess(v_high) <= 0.0:
         return math.inf
-    return math.sqrt(mu * m * G / denominator)
+    # Downforce depends on speed (ride height drops), so there is no closed
+    # form; the excess is negative at rest and positive at v_high, so bisect.
+    v_low = 0.0
+    for _ in range(BISECTION_STEPS):
+        v_mid = 0.5 * (v_low + v_high)
+        if excess(v_mid) > 0.0:
+            v_high = v_mid
+        else:
+            v_low = v_mid
+    return 0.5 * (v_low + v_high)
 
 
 def lateral_use(case: StraightLineCase, v: float, curvature: float) -> float:
@@ -194,7 +209,7 @@ def _build_solution(
         gears.append(gear)
         omega.append(max(idle_omega, powertrain.engine_speed(car, v0, gear)))
         resist_n.append(resist)
-        downforce_n.append(aero.downforce(car.aero, case.rho, v0))
+        downforce_n.append(aero.downforce(case.aero_table, v0))
 
     segment_count = len(track.segments)
     segment_times = [0.0] * segment_count

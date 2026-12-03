@@ -5,8 +5,9 @@ from dataclasses import replace
 import pytest
 
 from apexphys.params import default_solver_config, load_track
+from apexphys import aero
 from apexphys.solver import solve_lap
-from conftest import SAMPLE_TRACK
+from conftest import SAMPLE_TRACK, lumped
 
 
 @pytest.fixture(scope="module")
@@ -55,8 +56,7 @@ def test_lower_power_map_is_a_slower_lap(car, track, env, cal, config):
 
 def test_more_downforce_raises_corner_speeds(car, track, env, cal, config):
     def corner_speeds(downforce_area):
-        aero = replace(car.aero, downforce_area_m2=downforce_area)
-        lap = solve_lap(replace(car, aero=aero), track, env, cal, config)
+        lap = solve_lap(lumped(car, downforce_area_m2=downforce_area), track, env, cal, config)
         return [
             lap.segment_min_speed_m_s[i]
             for i, seg in enumerate(track.segments)
@@ -69,8 +69,9 @@ def test_more_downforce_raises_corner_speeds(car, track, env, cal, config):
 
 def test_more_drag_lowers_top_speed_on_a_drag_limited_car(car, track, env, cal, config):
     def top_speed(drag_area):
-        aero = replace(car.aero, drag_area_m2=drag_area)
-        return solve_lap(replace(car, aero=aero), track, env, cal, config).top_speed_m_s
+        return solve_lap(
+            lumped(car, drag_area_m2=drag_area), track, env, cal, config
+        ).top_speed_m_s
 
     assert top_speed(1.8) > top_speed(2.2)
 

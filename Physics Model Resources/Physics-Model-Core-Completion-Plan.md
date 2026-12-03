@@ -74,7 +74,7 @@ Parameters that exist only in the physics model (calibration constants such as `
 
 ## 3. Steps
 
-Order follows dependencies, with the riskiest piece (the coupled solve in step 3) early. Each step ends with a green test run before the next starts. `make_golden.py` is rerun only at step 6.
+Order follows dependencies, with the riskiest piece (the coupled solve in step 3) early. Each step ends with a green test run before the next starts. `make_golden.py` is rerun at each step that changes model output (2 to 5), after a reviewed before/after comparison of the reference lap (§4), so the regression test stays green throughout. Step 6 reviews the final result.
 
 ### Step 1. Data and parameter plumbing
 
@@ -82,13 +82,13 @@ Order follows dependencies, with the riskiest piece (the coupled solve in step 3
 - Extend `aero_packages.json` and `types.AeroPackage` to per-element data, **each field added in the step that first uses it** (the `types.py` convention), so this list is built up across steps 2 to 4 and not all in step 1: front and rear wing area, aspect ratio, efficiency `e`, zero-lift angle, stall angle, `C_D,0`; floor `C_L,floor,ref`, `C_D,0,floor`, `k_f`, `h_stall`, rake response; `ξ` per element; ground-effect table `f(h/h_ref)`; `k_axle` per axle.
 - Extend `tire_compounds.json` and `types.TireCompound`: `k_ls`, `F_z,ref`, `p_opt`, `k_p`.
 - Remove `floor_load_pct` and `floor_setting` from `params.py` and `types.py`; make the loader ignore the key in old car files (warn once) so `sample_vehicle.json` still loads. Do not change the file itself: it is outside the `py` folder (§6, Q4).
-- Keep the lumped package loadable behind a flag until step 2 passes, so the P2 golden files stay comparable during the work.
+- Keep a lumped, constant-coefficient package available as `aero.lumped_package` (used by tests of the other modules whose closed-form checks need a fixed `C_D·A`, `C_L·A` and front share).
 
 **Done when:** loader tests cover the new fields, missing-field errors and the ignored legacy key; the existing 151 tests still pass.
 
 **Status (2026-12-03):** the renames in §2a and the floor removal are done: `peak_grip_coeff`, `optimal_temp_k`, `aero_balance_front`, `mass_kg` (chassis), `lift_area_m2` in the data files, and `floor_load_pct` is ignored by the loader (`IGNORED_SETUP_KEYS`) with `floor_setting` removed from `CarSetup`. Two new loader tests were added. Golden files are unchanged and still pass. The new data fields are still to come with steps 2 to 4.
 
-### Step 2. C2 aerodynamics (no coupling yet)
+### Step 2. C2 aerodynamics
 
 - Wing `C_L` from the finite-wing relation with the angle clamped at stall; induced drag; `C_D = C_D,0 + C_L²/(π e AR)`.
 - Floor `C_L,floor = s_era · C_L,floor,ref · f(h_dyn, rake; h_stall)`; `C_D,floor = C_D,0 + k_f C_L²`; stall collapse below `h_stall`.
@@ -102,7 +102,9 @@ Order follows dependencies, with the riskiest piece (the coupled solve in step 3
 - `f` is monotonic then collapses at `h_stall`; the stall margin is negative exactly where `F_down,floor` drops.
 - `s_era` scales floor `C_L` linearly; `floor_cl_scale = 0` gives zero floor downforce.
 - Downforce is non-decreasing in speed up to stall; the fixed point converges in under 10 iterations and the lookup table matches direct solves within 0.1 %.
-- Lumped-package regression: with element data set to reproduce the old lumped `C_L·A`, `C_D·A` and `ξ`, results match P2 within 1e-9.
+- Lumped-package regression: `aero.lumped_package` reproduces a given `C_L·A`, `C_D·A` and `ξ` exactly at every speed and ride height, so the old closed-form tests of the solver and straight-line model run on it unchanged.
+
+**Status (2026-12-03): done.** `aero.py` (wings, floor, damped fixed-point ride height solve, speed table), element data in `aero_packages.json`, ride stiffness in `chassis.json`, readouts for floor load and stall margin, and the solver's corner limit is now a bisection because the downforce depends on speed. Golden files regenerated after review: Demo Circuit flying lap 65.078 s to 64.692 s, top speed unchanged at 340.0 km/h (rev limit), slow corners unchanged, fast corners 1 to 4 % faster and peak braking 4.8 to 5.2 g in the fast braking zone, all from downforce growing with speed through ground effect. The stock package totals `C_L·A` 2.90, `C_D·A` 1.10 and 42 % front at the static setup.
 
 ### Step 3. C3 load transfer and C4 tires (the coupled solve)
 
@@ -203,7 +205,7 @@ Core is done when all of these hold:
 
 1. C1 to C8 are implemented per the Core page, with the no-slider floor, and each Core formula is traceable to a function.
 2. `pytest` is green, including every closed-form check on the Core page and the new unit, property and regression tests.
-3. Golden files are regenerated once, after reviewed diffs, and the regression test passes.
+3. Golden files are regenerated after each reviewed output change and the regression test passes at the end.
 4. The reference lap check (§4) is recorded and every difference is explained, and the OpenF1 sanity bands (step 5b) pass.
 5. `floor_load_pct` and `floor_setting` are gone from `physics/py`; no path reads a floor slider.
 6. Every placeholder value has a `note` in its data file saying it is uncalibrated.
@@ -237,7 +239,7 @@ J approved these (Q3). The cached OpenF1 data for Monaco, Monza and Silverstone 
 ## 7. Risks
 
 - **Coupled solves** (ride height, load transfer, load sensitivity) can fail to converge or slow the solver. Mitigation: lookup tables for aero, bounded fixed-point iterations with a test for convergence, and a timing check against the P2 run time.
-- **Golden file churn.** Changes at steps 1 to 5 should not touch the golden files; only step 6 does, so one reviewed diff covers the whole change.
+- **Golden file churn.** Each model change regenerates the golden files, so every step's reference lap comparison (§4) is reviewed in that step; the C++ port starts only after step 6 so it does not chase moving golden files.
 - **Placeholder drift.** A tuned placeholder can hide a bug. Keep closed-form tests independent of the placeholders (`k_ls = 0`, constant `μ`, no aero).
 - **Shared files.** The car JSON and desktop headers are used by other work and are out of scope until J lifts the folder rule (Q4).
 

@@ -35,12 +35,46 @@ class TireCompound:
 
 
 @dataclass(frozen=True)
+class Wing:
+    """One wing (C2): a finite wing in free air, with an optional ground effect."""
+
+    area_m2: float  # reference (plan) area A
+    aspect_ratio: float  # AR
+    efficiency: float  # Oswald-type e in the induced drag
+    cd0: float  # profile drag coefficient
+    zero_lift_angle_rad: float  # alpha_0, negative for a cambered wing
+    stall_angle_rad: float  # alpha is clamped here (linear region only)
+    lift_slope_per_rad: float  # 2D slope a_0, 2 pi in thin-airfoil theory
+    ground_effect_gain: float  # CL rises by this fraction per unit of relative height lost
+    ref_height_m: float  # ride height at which the ground effect is 1 (0 = none)
+
+
+@dataclass(frozen=True)
+class Floor:
+    """The underbody (C2): its downforce is an outcome of ride height and rake."""
+
+    area_m2: float
+    cl_ref: float  # C_L at the reference ride height and rake, before the era scale
+    cd0: float
+    drag_k: float  # k_f in C_D = cd0 + k_f * C_L^2
+    aero_balance_front: float  # share of floor downforce on the front axle
+    ref_height_m: float  # front ride height at which the floor curve is 1
+    peak_height_m: float  # below this the floor gains nothing more
+    stall_height_m: float  # below this the floor collapses
+    collapse_width_m: float  # downforce reaches zero this far below stall_height_m
+    ground_effect_gain: float
+    ref_rake_rad: float
+    rake_gain_per_rad: float
+
+
+@dataclass(frozen=True)
 class AeroPackage:
     name: str
     mass_kg: float
-    drag_area_m2: float  # C_D * A
-    downforce_area_m2: float  # C_L * A, positive = downforce
-    aero_balance_front: float  # fraction of downforce on the front axle
+    front_wing: Wing
+    rear_wing: Wing
+    floor: Floor
+    body_drag_area_m2: float  # C_D * A of body, wheels and cooling (no lift)
 
 
 POSITION_PARTS = (
@@ -63,6 +97,8 @@ class Chassis:
     wheelbase_m: float
     cg_height_m: float
     tire_radius_m: float
+    front_ride_stiffness_n_per_m: float  # axle spring plus tire, for the ride height drop
+    rear_ride_stiffness_n_per_m: float
     # Longitudinal position of each part, as a fraction of the wheelbase
     # behind the front axle. Keys: POSITION_PARTS.
     position_frac: dict[str, float]

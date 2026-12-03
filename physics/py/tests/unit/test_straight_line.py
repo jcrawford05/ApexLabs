@@ -13,14 +13,14 @@ from apexphys.straight_line import (
     traction_limit,
 )
 from apexphys.units import G
+from conftest import lumped
 
 FUEL_KG = 30.0
 
 
 def high_drag(car, drag_area_m2=1.8, power_map="Qualifying"):
     return replace(
-        car,
-        aero=replace(car.aero, drag_area_m2=drag_area_m2),
+        lumped(car, drag_area_m2=drag_area_m2),
         setup=replace(car.setup, power_map=power_map),
     )
 
@@ -43,8 +43,8 @@ def test_terminal_speed_is_where_drive_equals_drag_plus_rolling_resistance(car, 
     assert v_top < powertrain.gear_speed_limit(case.car, 8)
 
     drive = powertrain.drive_force(case.car, v_top)
-    drag = aero.drag_force(case.car.aero, case.rho, v_top)
-    normal_load = case.mass.total_kg * G + aero.downforce(case.car.aero, case.rho, v_top)
+    drag = aero.drag_force(case.aero_table, v_top)
+    normal_load = case.mass.total_kg * G + aero.downforce(case.aero_table, v_top)
     rolling = resistance.rolling_resistance_force(cal, v_top, normal_load)
     assert drive < traction_limit(case, v_top)
     assert drive == pytest.approx(drag + rolling, abs=0.5)
@@ -61,7 +61,7 @@ def test_terminal_speed_closed_form_without_rolling_resistance(car, env, cal):
 
 
 def test_resistance_force_is_drag_plus_rolling_resistance(car, env, cal):
-    case = make_case(car, env, cal, FUEL_KG)
+    case = make_case(lumped(car), env, cal, FUEL_KG)
     v = 70.0
     q = 0.5 * case.rho * v * v
     expected = q * 1.10 + (cal.c_rr0 + cal.c_rr2_s2_per_m2 * v * v) * (911.0 * G + q * 2.9)
@@ -69,7 +69,7 @@ def test_resistance_force_is_drag_plus_rolling_resistance(car, env, cal):
 
 
 def test_traction_limit_is_mu_times_rear_load(car, env, cal):
-    case = make_case(car, env, cal, FUEL_KG)
+    case = make_case(lumped(car), env, cal, FUEL_KG)
     assert traction_limit(case, 0.0) == pytest.approx(1.65 * case.mass.static_rear_load_n)
     v = 60.0
     rear_downforce = 0.58 * 0.5 * case.rho * v * v * 2.9
@@ -83,7 +83,7 @@ def test_traction_limit_is_mu_times_rear_load(car, env, cal):
 
 def test_traction_limited_launch_matches_constant_acceleration(car, env, cal):
     # No aero and no rolling resistance: the launch is a constant mu * rear load.
-    bare = replace(car, aero=replace(car.aero, drag_area_m2=0.0, downforce_area_m2=0.0))
+    bare = replace(car, aero=aero.without_aero(car.aero))
     case = make_case(bare, env, replace(cal, c_rr0=0.0, c_rr2_s2_per_m2=0.0), FUEL_KG)
     v_target = 15.0
     assert powertrain.drive_force(bare, v_target) > traction_limit(case, v_target)
@@ -147,7 +147,7 @@ def test_readouts_for_the_stock_car(car, env, cal):
     assert r.min_mass_kg == pytest.approx(770.0)
     assert r.overweight_kg == pytest.approx(111.0)
     assert r.front_weight_fraction == pytest.approx(0.445, abs=0.001)
-    assert r.drag_area_m2 == 1.10
+    assert r.drag_area_m2 == pytest.approx(1.10, abs=0.01)  # element placeholders total ~1.10
     assert units.w_to_kw(r.peak_power_w) == pytest.approx(0.97 * 723.0, abs=0.5)
     assert units.ms_to_kmh(r.top_gear_speed_m_s) == pytest.approx(340.0, abs=0.5)
     assert r.top_speed_limit == "gearing"

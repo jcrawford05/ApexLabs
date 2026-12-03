@@ -7,6 +7,7 @@ from apexphys.atmosphere import (
     saturation_vapor_pressure_pa,
 )
 from apexphys.units import c_to_k
+from conftest import lumped
 
 
 def test_dry_air_at_standard_conditions():
@@ -36,20 +37,20 @@ def test_default_environment_density(env):
     assert 1.17 < rho < 1.19
 
 
-def test_aero_forces(car):
+def test_lumped_package_gives_the_given_forces(car):
     rho, v = 1.2, 80.0
     q = 0.5 * rho * v * v
-    assert aero.drag_force(car.aero, rho, v) == pytest.approx(q * 1.10)
-    assert aero.downforce(car.aero, rho, v) == pytest.approx(q * 2.9)
-    front, rear = aero.axle_downforce(car.aero, rho, v)
+    table = aero.build_table(lumped(car), rho, 100.0)
+    assert aero.drag_force(table, v) == pytest.approx(q * 1.10)
+    assert aero.downforce(table, v) == pytest.approx(q * 2.9)
+    front, rear = aero.axle_downforce(table, v)
     assert front == pytest.approx(0.42 * q * 2.9)
     assert front + rear == pytest.approx(q * 2.9)
 
 
-def test_aero_forces_scale_with_speed_squared(car):
-    assert aero.drag_force(car.aero, 1.2, 60.0) == pytest.approx(
-        4.0 * aero.drag_force(car.aero, 1.2, 30.0)
-    )
+def test_lumped_aero_forces_scale_with_speed_squared(car):
+    table = aero.build_table(lumped(car), 1.2, 100.0)
+    assert aero.drag_force(table, 60.0) == pytest.approx(4.0 * aero.drag_force(table, 30.0))
 
 
 def test_rolling_resistance(cal):

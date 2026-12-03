@@ -149,6 +149,11 @@ def _straight_line(args: argparse.Namespace) -> int:
         f"air density {r.air_density_kg_m3:.4f} kg/m^3"
     )
     print(
+        f"  floor load {r.floor_load_n:.0f} N "
+        f"({units.frac_to_pct(r.floor_load_fraction):.0f} % of downforce) at 250 km/h, "
+        f"stall margin {units.m_to_mm(r.floor_stall_margin_m):.1f} mm at top speed"
+    )
+    print(
         f"  peak power {units.w_to_kw(r.peak_power_w):.0f} kW ({car.setup.power_map} map), "
         f"top-gear limit {units.ms_to_kmh(r.top_gear_speed_m_s):.1f} km/h"
     )

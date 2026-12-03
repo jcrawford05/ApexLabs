@@ -7,6 +7,7 @@ downforce, which understates grip at launch.
 """
 
 from dataclasses import dataclass
+from functools import cached_property
 
 from apexphys import aero, powertrain, resistance
 from apexphys.atmosphere import environment_air_density
@@ -22,6 +23,12 @@ class StraightLineCase:
     rho: float
     cal: Calibration
 
+    @cached_property
+    def aero_table(self) -> aero.AeroTable:
+        """Aero coefficients over speed for this car and air density (C2)."""
+        v_max = 1.1 * powertrain.gear_speed_limit(self.car, powertrain.gear_count(self.car))
+        return aero.build_table(self.car, self.rho, v_max)
+
 
 def make_case(
     car: CarParams, env: Environment, cal: Calibration, fuel_kg: float
@@ -36,16 +43,16 @@ def make_case(
 
 def traction_limit(case: StraightLineCase, v: float) -> float:
     """Largest drive force the rear tires can transmit (rear-wheel drive)."""
-    _, rear_downforce = aero.axle_downforce(case.car.aero, case.rho, v)
+    _, rear_downforce = aero.axle_downforce(case.aero_table, v)
     return case.car.tire.peak_grip_coeff * (case.mass.static_rear_load_n + rear_downforce)
 
 
 def resistance_force(case: StraightLineCase, v: float) -> float:
     """Aerodynamic drag plus rolling resistance."""
-    normal_load = case.mass.total_kg * G + aero.downforce(case.car.aero, case.rho, v)
-    return aero.drag_force(
-        case.car.aero, case.rho, v
-    ) + resistance.rolling_resistance_force(case.cal, v, normal_load)
+    state = case.aero_table.at(v)
+    q = 0.5 * case.rho * v * v
+    normal_load = case.mass.total_kg * G + q * state.cla
+    return q * state.cda + resistance.rolling_resistance_force(case.cal, v, normal_load)
 
 
 def net_force(case: StraightLineCase, v: float) -> float:

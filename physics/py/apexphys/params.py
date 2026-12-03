@@ -21,6 +21,7 @@ from apexphys.types import (
     CarSetup,
     Chassis,
     Environment,
+    Floor,
     PowerUnit,
     RegulationEra,
     RegulationRule,
@@ -28,6 +29,7 @@ from apexphys.types import (
     TireCompound,
     TrackModel,
     TrackSegment,
+    Wing,
 )
 
 # physics/py/apexphys/params.py -> physics/data
@@ -112,6 +114,13 @@ def _num(obj: dict, key: str, where: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ParamError(f"{where}: '{key}' must be a number, got {value!r}")
     return float(value)
+
+
+def _positive(obj: dict, key: str, where: str) -> float:
+    value = _num(obj, key, where)
+    if value <= 0.0:
+        raise ParamError(f"{where}: '{key}' must be positive, got {value!r}")
+    return value
 
 
 def _choice(value, options: tuple[str, ...], key: str, where: str) -> str:
@@ -209,16 +218,67 @@ def _tire_compound(row: dict, where: str) -> TireCompound:
     )
 
 
+def _wing(row: dict, prefix: str, where: str, ground_effect: bool) -> Wing:
+    def num(suffix: str) -> float:
+        return _num(row, f"{prefix}_{suffix}", where)
+
+    wing = Wing(
+        area_m2=num("area_m2"),
+        aspect_ratio=num("aspect_ratio"),
+        efficiency=num("efficiency"),
+        cd0=num("cd0"),
+        zero_lift_angle_rad=units.deg_to_rad(num("zero_lift_angle_deg")),
+        stall_angle_rad=units.deg_to_rad(num("stall_angle_deg")),
+        lift_slope_per_rad=num("lift_slope_per_rad"),
+        ground_effect_gain=num("ground_effect_gain") if ground_effect else 0.0,
+        ref_height_m=units.mm_to_m(num("ref_height_mm")) if ground_effect else 0.0,
+    )
+    if wing.area_m2 < 0.0 or wing.aspect_ratio <= 0.0 or not 0.0 < wing.efficiency <= 1.0:
+        raise ParamError(
+            f"{where}: {prefix} needs area >= 0, aspect ratio > 0 and 0 < efficiency <= 1"
+        )
+    if wing.stall_angle_rad <= wing.zero_lift_angle_rad:
+        raise ParamError(f"{where}: {prefix}_stall_angle_deg must exceed the zero-lift angle")
+    return wing
+
+
+def _floor(row: dict, where: str) -> Floor:
+    def num(suffix: str) -> float:
+        return _num(row, f"aero_floor_{suffix}", where)
+
+    floor = Floor(
+        area_m2=num("area_m2"),
+        cl_ref=num("cl_ref"),
+        cd0=num("cd0"),
+        drag_k=num("drag_k"),
+        aero_balance_front=num("balance_front"),
+        ref_height_m=units.mm_to_m(num("ref_height_mm")),
+        peak_height_m=units.mm_to_m(num("peak_height_mm")),
+        stall_height_m=units.mm_to_m(num("stall_height_mm")),
+        collapse_width_m=units.mm_to_m(num("collapse_width_mm")),
+        ground_effect_gain=num("ground_effect_gain"),
+        ref_rake_rad=units.deg_to_rad(num("ref_rake_deg")),
+        rake_gain_per_rad=num("rake_gain_per_rad"),
+    )
+    if not 0.0 <= floor.aero_balance_front <= 1.0:
+        raise ParamError(f"{where}: aero_floor_balance_front must be between 0 and 1")
+    if not 0.0 <= floor.stall_height_m <= floor.peak_height_m <= floor.ref_height_m:
+        raise ParamError(f"{where}: floor heights must satisfy 0 <= stall <= peak <= ref")
+    if floor.collapse_width_m <= 0.0 or floor.area_m2 < 0.0:
+        raise ParamError(
+            f"{where}: aero_floor_collapse_width_mm must be positive and the area not negative"
+        )
+    return floor
+
+
 def _aero_package(row: dict, where: str) -> AeroPackage:
     return AeroPackage(
         name=_get(row, "name", where),
         mass_kg=_num(row, "mass_kg", where),
-        drag_area_m2=_num(row, "drag_area_m2", where),
-        # The database stores lift_area_m2 as C_L * A with lift positive, so a
-        # downforce package has a negative value (-2.9). The model works with
-        # downforce positive.
-        downforce_area_m2=-_num(row, "lift_area_m2", where),
-        aero_balance_front=_num(row, "aero_balance_front", where),
+        front_wing=_wing(row, "aero_front_wing", where, ground_effect=True),
+        rear_wing=_wing(row, "aero_rear_wing", where, ground_effect=False),
+        floor=_floor(row, where),
+        body_drag_area_m2=_num(row, "aero_body_drag_area_m2", where),
     )
 
 
@@ -230,6 +290,8 @@ def _chassis(row: dict, where: str) -> Chassis:
         wheelbase_m=_num(row, "wheelbase_m", where),
         cg_height_m=_num(row, "cg_height_m", where),
         tire_radius_m=_num(row, "tire_radius_m", where),
+        front_ride_stiffness_n_per_m=_positive(row, "front_ride_stiffness_n_per_m", where),
+        rear_ride_stiffness_n_per_m=_positive(row, "rear_ride_stiffness_n_per_m", where),
         position_frac={
             part: _num(_get(row, "position_frac", where), part, f"{where}.position_frac")
             for part in POSITION_PARTS
