@@ -3,15 +3,13 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
-#include <vector>
 
 #include "app.h"
 #include "imgui.h"
 #include "setup_common.h"
 #include "theme.h"
-#include "track_map.h"
+#include "track_preview.h"
 #include "widgets.h"
 
 using namespace theme;
@@ -32,101 +30,33 @@ const char* const kTrackSubtitles[] = {
     "Laps, start & fuel",
 };
 
-void DrawMiniMap(const Track& track, ImVec2 position, ImVec2 size) {
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    const ImVec2 end(position.x + size.x, position.y + size.y);
-    draw_list->AddRectFilled(position, end, setup::kMap, 9.0F);
-    draw_list->PushClipRect(position, end, true);
-    for (float x = 19.0F; x < size.x; x += 50.0F) {
-        draw_list->AddRectFilled(
-            ImVec2(position.x + x, position.y),
-            ImVec2(position.x + x + 1.0F, end.y),
-            setup::kMapGrid);
-    }
-    for (float y = 24.0F; y < size.y; y += 50.0F) {
-        draw_list->AddRectFilled(
-            ImVec2(position.x, position.y + y),
-            ImVec2(end.x, position.y + y + 1.0F),
-            setup::kMapGrid);
-    }
-
-    const TrackGeometry& geometry = GeometryFor(track);
-    if (!geometry.sections.empty()) {
-        const MapTransform transform = FitTrack(geometry, position, size, 18.0F);
-        for (int pass = 0; pass < 2; ++pass) {
-            for (const auto& section : geometry.sections) {
-                std::vector<ImVec2> points;
-                points.reserve(section.size());
-                for (ImVec2 vertex : section) {
-                    points.push_back(transform(vertex));
-                }
-                draw_list->AddPolyline(
-                    points.data(),
-                    static_cast<int>(points.size()),
-                    pass == 0 ? Hex(0xE10600, 50) : kRed,
-                    0,
-                    pass == 0 ? 8.0F : 3.5F);
-            }
-        }
-        draw_list->AddLine(
-            transform(geometry.start_finish[0]),
-            transform(geometry.start_finish[1]),
-            kWhite,
-            2.0F);
-    }
-    draw_list->PopClipRect();
-    draw_list->AddRect(position, end, setup::kSummaryBorder, 9.0F);
-    ImGui::Dummy(size);
+bool CircuitCard(const char* id, const std::string& name, double length_m, bool selected) {
+    char length[32];
+    std::snprintf(length, sizeof(length), "%.3f km", length_m / 1000.0);
+    return ui::CategoryCard(
+        id, name.c_str(), length, selected, ImGui::GetContentRegionAvail().x);
 }
 
 void CircuitPanel(App& app) {
-    const Track& track = app.track;
-    std::string pill = track.name;
-    for (char& character : pill) {
-        character = static_cast<char>(
-            std::toupper(static_cast<unsigned char>(character)));
-    }
     PanelHeader(
         "Circuit",
         "Select a circuit and inspect its characteristics.",
-        pill.c_str(),
+        nullptr,
         18.0F);
 
-    DrawMiniMap(
-        track,
-        ImGui::GetCursorScreenPos(),
-        ImVec2(ImGui::GetContentRegionAvail().x, 225.0F));
-    ui::Space(9.0F);
-    ui::Text(Face::PlexSemiBold, 9.0F, setup::kMuted, "SELECT CIRCUIT");
-    ui::Space(9.0F);
-    // Saved tracks from the database; wraps onto a new line when full.
-    std::string pick;
-    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    bool first = true;
+    ui::SectionLabel("SELECT CIRCUIT");
     if (app.saved_courses.empty()) {
-        ui::Pill("##current", track.name.c_str(), true);
-        first = false;
+        CircuitCard("##current", app.track.name, app.track.LengthM(), true);
     }
     for (const apex::db::CourseRow& course : app.saved_courses) {
-        const float w = ui::TextSize(Face::PlexSemiBold, 10.0F, course.name.c_str()).x + 22.0F;
-        if (!first) {
-            ImGui::SameLine(0.0F, 5.0F);
-            if (ImGui::GetCursorScreenPos().x + w > right) {
-                ImGui::NewLine();
-                ui::Space(1.0F);
-            }
-        }
-        first = false;
         const std::string id = "##course" + std::to_string(course.id);
-        if (ui::Pill(id.c_str(), course.name.c_str(), course.name == track.name)) {
-            pick = course.name;
+        if (CircuitCard(id.c_str(), course.name, course.length_m, course.name == app.track.name)) {
+            app.SelectTrack(course.name);
         }
-    }
-    if (!pick.empty()) {
-        app.SelectTrack(pick);
     }
     ui::Space(9.0F);
 
+    const Track& track = app.track;
     BeginGroup("##trackstats");
     ui::SectionLabel("CIRCUIT PROFILE");
     ui::Space(8.0F);
@@ -144,8 +74,11 @@ void CircuitPanel(App& app) {
         track.LongestStraightM() / 1000.0F);
     KV("Longest straight", buffer);
     ui::Space(8.0F);
-    if (!track.geometry.empty()) {
-        std::snprintf(buffer, sizeof(buffer), "%.0f m", track.ElevationRangeM());
+    const float elevation_range = track.ElevationRangeM();
+    if (!track.geometry.empty() && std::isfinite(elevation_range) &&
+        std::all_of(track.geometry.begin(), track.geometry.end(),
+                    [](const TrackPoint& point) { return std::isfinite(point.z); })) {
+        std::snprintf(buffer, sizeof(buffer), "%.0f m", elevation_range);
         KV("Elevation change", buffer);
         ui::Space(8.0F);
     }
@@ -201,12 +134,14 @@ void WeatherPanel(App& app) {
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const ImVec2 size(ImGui::GetContentRegionAvail().x, 170.0F);
     const ImVec2 end(position.x + size.x, position.y + size.y);
+    constexpr float kWeatherTextOffset = 141.0F;
+    const float weather_text_width = size.x - kWeatherTextOffset - 12.0F;
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     draw_list->AddRectFilled(position, end, setup::kMap, 9.0F);
     draw_list->PushClipRect(position, end, true);
     for (int i = 10; i > 0; --i) {
         draw_list->AddCircleFilled(
-            ImVec2(position.x + 334.0F, position.y + 19.0F),
+            ImVec2(end.x - 20.0F, position.y + 19.0F),
             9.0F * i,
             Hex(0xE10600, static_cast<uint8_t>(5 + (10 - i) * 1.2F)),
             48);
@@ -236,18 +171,19 @@ void WeatherPanel(App& app) {
     const int preset_index = static_cast<int>(weather.preset);
     ui::TextAt(
         draw_list,
-        ImVec2(position.x + 141.0F, position.y + 41.0F),
+        ImVec2(position.x + kWeatherTextOffset, position.y + 41.0F),
         Face::PlexSemiBold,
         11.0F,
         setup::kTitle,
         kTitles[preset_index]);
-    ui::TextAt(
-        draw_list,
-        ImVec2(position.x + 141.0F, position.y + 63.0F),
-        Face::PlexRegular,
-        9.0F,
+    draw_list->AddText(
+        Font(Face::PlexRegular, 9.0F),
+        LineHeight(Face::PlexRegular, 9.0F),
+        ImVec2(position.x + kWeatherTextOffset, position.y + 63.0F),
         Hex(0x707782),
-        kDescs[preset_index]);
+        kDescs[preset_index],
+        nullptr,
+        weather_text_width);
     char temps[64];
     std::snprintf(
         temps,
@@ -257,7 +193,7 @@ void WeatherPanel(App& app) {
         FormatTemp(app, weather.track_c).c_str());
     ui::TextAt(
         draw_list,
-        ImVec2(position.x + 141.0F, position.y + 100.0F),
+        ImVec2(position.x + kWeatherTextOffset, position.y + 100.0F),
         Face::PlexSemiBold,
         13.0F,
         setup::kAccentValue,
@@ -712,11 +648,14 @@ void DrawTrackSetupScreen(App& app) {
         RunSimulationAction(app);
     }
 
-    const float available = window_size.x - 48.0F - 48.0F;
+    constexpr float kColumnGap = 16.0F;
+    const float available = right - left - 2.0F * kColumnGap;
     const float top = origin.y + 154.0F;
     const float height = std::max(300.0F, window_size.y - 154.0F - 32.0F);
-    const float cat_width = SetupColumnWidth(225.0F, available);
-    const float detail_width = SetupColumnWidth(431.0F, available);
+    const float cat_width = std::floor(available * 0.18F);
+    // Keep the existing controls readable at the minimum window width.
+    const float detail_width = std::max(350.0F, std::floor(available * 0.27F));
+    const float preview_width = available - cat_width - detail_width;
 
     float x = left;
     BeginPanel(
@@ -740,7 +679,7 @@ void DrawTrackSetupScreen(App& app) {
     }
     DrawTrackCategoryFooter(app, cat_width, height);
     EndPanel();
-    x += cat_width + 16.0F;
+    x += cat_width + kColumnGap;
 
     BeginPanel(
         "##trackdetail",
@@ -748,5 +687,16 @@ void DrawTrackSetupScreen(App& app) {
         ImVec2(detail_width, height),
         ImVec2(17, 15));
     DrawTrackDetail(app);
+    EndPanel();
+
+    constexpr float kPreviewPadding = 14.0F;
+    // Size the content from this frame's panel height, even during a resize.
+    ImGui::SetNextWindowContentSize(ImVec2(0, std::floor(height) - 2.0F * kPreviewPadding));
+    BeginPanel(
+        "##trackpreview",
+        ImVec2(x + detail_width + kColumnGap, top),
+        ImVec2(preview_width, height),
+        ImVec2(kPreviewPadding, kPreviewPadding));
+    DrawTrackPreview(app.track, app.weather, FormatSpeed(app, app.weather.wind_kmh));
     EndPanel();
 }
