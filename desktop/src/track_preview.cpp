@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <vector>
@@ -84,6 +85,62 @@ constexpr double kRadiansPerDegree = 0.017453292519943295;
 constexpr double kDefaultYaw = -40.0 * kRadiansPerDegree;
 constexpr double kDefaultElevation = 28.0 * kRadiansPerDegree;
 constexpr int kElevationExaggeration = 4;
+constexpr float kMinimumPitch = 10.0F;
+constexpr float kMaximumPitch = 85.0F;
+constexpr float kMinimumZoom = 0.5F;
+constexpr float kMaximumZoom = 3.0F;
+constexpr float kOrbitSensitivity = 0.35F;
+constexpr float kToolbarHeight = 28.0F;
+
+void ResetCamera(TrackPreviewState& state) {
+    state.yaw_deg = static_cast<float>(kDefaultYaw / kRadiansPerDegree);
+    state.pitch_deg = static_cast<float>(kDefaultElevation / kRadiansPerDegree);
+    state.zoom = 1.0F;
+    state.pan_x = 0.0F;
+    state.pan_y = 0.0F;
+}
+
+void ApplyZoom(TrackPreviewState& state, float steps) {
+    // The same multiplicative step is used by the wheel and toolbar buttons.
+    state.zoom = std::clamp(
+        state.zoom * std::pow(1.12F, steps), kMinimumZoom, kMaximumZoom);
+}
+
+void HashBytes(std::uint64_t& hash, const void* data, size_t size) {
+    constexpr std::uint64_t kFnvPrime = 1099511628211ULL;
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= bytes[i];
+        hash *= kFnvPrime;
+    }
+}
+
+std::uint64_t GeometryRevision(const Track& track) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    HashBytes(hash, track.name.data(), track.name.size());
+    HashBytes(hash, &track.geometry_step_m, sizeof(track.geometry_step_m));
+    const size_t count = track.geometry.size();
+    HashBytes(hash, &count, sizeof(count));
+    for (const TrackPoint& point : track.geometry) {
+        HashBytes(hash, &point.x, sizeof(point.x));
+        HashBytes(hash, &point.y, sizeof(point.y));
+        HashBytes(hash, &point.z, sizeof(point.z));
+    }
+    return hash;
+}
+
+void SyncCameraToGeometry(const Track& track, TrackPreviewState& state) {
+    const std::uint64_t revision = GeometryRevision(track);
+    if (!state.has_geometry_revision) {
+        state.geometry_revision = revision;
+        state.has_geometry_revision = true;
+        return;
+    }
+    if (state.geometry_revision != revision) {
+        state.geometry_revision = revision;
+        ResetCamera(state);
+    }
+}
 
 class OrthographicProjection {
 public:
@@ -282,22 +339,37 @@ void DrawStartFinish(ImDrawList& draw, ImVec2 start, ImVec2 next) {
 }
 
 void DrawCircuit(ImDrawList& draw, const std::vector<TrackPoint>& points,
-                 const CircuitBounds& bounds, ImVec2 origin, ImVec2 size) {
+                 const CircuitBounds& bounds, ImVec2 origin, ImVec2 size,
+                 const TrackPreviewState& state) {
     const bool is_3d = bounds.has_elevation;
     const double base_z = is_3d ? points[bounds.lowest].z : 0.0;
     const Point2 center = bounds.xy.Center();
-    const OrthographicProjection camera(center, is_3d ? kDefaultYaw : 0.0,
-        is_3d ? kDefaultElevation : 90.0 * kRadiansPerDegree);
+    const OrthographicProjection camera(
+        center,
+        is_3d ? state.yaw_deg * kRadiansPerDegree : 0.0,
+        is_3d ? state.pitch_deg * kRadiansPerDegree : 90.0 * kRadiansPerDegree);
     const auto project_ground = [&](double x, double y) { return camera.Project(x, y, 0.0); };
     const auto project = [&](const TrackPoint& p) {
         const double relative_z = is_3d ? p.z - base_z : 0.0;
         return camera.Project(p.x, p.y, relative_z * kElevationExaggeration);
     };
 
-    const Point2 first = project(points.front());
+    // Fitting always uses the approved Phase 2 orientation. This preserves its
+    // exact default composition and keeps the base magnification stable while
+    // the user orbits. User zoom is applied separately below.
+    const OrthographicProjection fit_camera(
+        center, is_3d ? kDefaultYaw : 0.0,
+        is_3d ? kDefaultElevation : 90.0 * kRadiansPerDegree);
+    const auto fit_ground = [&](double x, double y) { return fit_camera.Project(x, y, 0.0); };
+    const auto fit_elevated = [&](const TrackPoint& p) {
+        const double relative_z = is_3d ? p.z - base_z : 0.0;
+        return fit_camera.Project(p.x, p.y, relative_z * kElevationExaggeration);
+    };
+
+    const Point2 first = fit_elevated(points.front());
     Bounds2 circuit{first, first};
     for (const TrackPoint& point : points) {
-        circuit.Include(project(point));
+        circuit.Include(fit_elevated(point));
     }
     Bounds2 scene = circuit;
     // A square in world XY keeps the grid spacing and footprint consistent.
@@ -308,11 +380,16 @@ void DrawCircuit(ImDrawList& draw, const std::vector<TrackPoint>& points,
         // The projected plane encloses the entire ground outline.
         for (double x : {plane.low.x, plane.high.x}) {
             for (double y : {plane.low.y, plane.high.y}) {
-                scene.Include(project_ground(x, y));
+                scene.Include(fit_ground(x, y));
             }
         }
     }
-    const CanvasFit fit = FitScene(circuit, scene, origin, size);
+    CanvasFit fit = FitScene(circuit, scene, origin, size);
+    fit.pixels_per_metre *= is_3d ? state.zoom : 1.0F;
+    if (is_3d) {
+        fit.canvas_center.x += state.pan_x;
+        fit.canvas_center.y += state.pan_y;
+    }
     const auto ground = [&](double x, double y) { return fit(project_ground(x, y)); };
     const auto elevated = [&](const TrackPoint& p) { return fit(project(p)); };
 
@@ -356,14 +433,16 @@ void DrawCircuit(ImDrawList& draw, const std::vector<TrackPoint>& points,
     }
 }
 
-void DrawCanvas(const Track& track, const std::optional<CircuitBounds>& bounds, ImVec2 size) {
+void DrawCanvas(const char* id, const Track& track,
+                const std::optional<CircuitBounds>& bounds, ImVec2 size,
+                TrackPreviewState& state) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 end(origin.x + size.x, origin.y + size.y);
     ImDrawList& draw = *ImGui::GetWindowDrawList();
     draw.AddRectFilled(origin, end, setup::kMap, 9.0F);
     draw.PushClipRect(origin, end, true);
     if (bounds && std::min(size.x, size.y) > 24.0F) {
-        DrawCircuit(draw, track.geometry, *bounds, origin, size);
+        DrawCircuit(draw, track.geometry, *bounds, origin, size, state);
     } else if (!bounds) {
         const char* message = "Circuit geometry unavailable";
         const ImVec2 text = ui::TextSize(Face::PlexRegular, 12.0F, message);
@@ -375,7 +454,188 @@ void DrawCanvas(const Track& track, const std::optional<CircuitBounds>& bounds, 
     }
     draw.PopClipRect();
     draw.AddRect(origin, end, setup::kSummaryBorder, 9.0F);
-    ImGui::Dummy(size);
+
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::InvisibleButton(
+        id, size,
+        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const bool interactive = bounds && bounds->has_elevation &&
+        std::min(size.x, size.y) > 24.0F;
+    if (interactive && ImGui::IsItemActive()) {
+        const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        const bool pan = ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+            (ImGui::GetIO().KeyShift && ImGui::IsMouseDragging(ImGuiMouseButton_Left));
+        if (pan) {
+            state.pan_x += delta.x;
+            state.pan_y += delta.y;
+        } else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            // In this projection the near edge moves right as yaw increases.
+            state.yaw_deg += delta.x * kOrbitSensitivity;
+            state.pitch_deg = std::clamp(
+                state.pitch_deg + delta.y * kOrbitSensitivity,
+                kMinimumPitch, kMaximumPitch);
+        }
+    }
+    if (interactive && ImGui::IsItemHovered()) {
+        const float wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0.0F) {
+            ApplyZoom(state, wheel);
+        }
+    }
+}
+
+enum class CameraIcon { ZoomIn, ZoomOut, Reset, Expand };
+
+bool CameraButton(const char* id, CameraIcon icon, const char* tooltip, bool enabled) {
+    const ImVec2 kSize(28.0F, 28.0F);
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    if (!enabled) ImGui::BeginDisabled();
+    ImGui::InvisibleButton(id, kSize);
+    const bool clicked = enabled && ImGui::IsItemClicked();
+    const bool hovered = enabled && ImGui::IsItemHovered();
+    if (!enabled) ImGui::EndDisabled();
+
+    ImDrawList& draw = *ImGui::GetWindowDrawList();
+    if (hovered) {
+        draw.AddRectFilled(position, ImVec2(position.x + kSize.x, position.y + kSize.y),
+                           setup::kPill, 6.0F);
+        draw.AddRect(position, ImVec2(position.x + kSize.x, position.y + kSize.y),
+                     setup::kPillBorder, 6.0F);
+    }
+    const ImU32 color = enabled
+        ? (hovered ? setup::kAccentValue : setup::kPillText)
+        : WithAlpha(setup::kPillText, 70);
+    const ImVec2 center(position.x + 14.0F, position.y + 14.0F);
+    if (icon == CameraIcon::ZoomIn || icon == CameraIcon::ZoomOut) {
+        const ImVec2 lens(center.x - 1.5F, center.y - 1.5F);
+        draw.AddCircle(lens, 5.0F, color, 16, 1.5F);
+        draw.AddLine(ImVec2(lens.x + 3.7F, lens.y + 3.7F),
+                     ImVec2(lens.x + 7.0F, lens.y + 7.0F), color, 1.5F);
+        draw.AddLine(ImVec2(lens.x - 2.5F, lens.y), ImVec2(lens.x + 2.5F, lens.y), color, 1.4F);
+        if (icon == CameraIcon::ZoomIn) {
+            draw.AddLine(ImVec2(lens.x, lens.y - 2.5F), ImVec2(lens.x, lens.y + 2.5F), color, 1.4F);
+        }
+    } else if (icon == CameraIcon::Reset) {
+        draw.PathArcTo(center, 6.0F, -2.55F, 2.1F, 18);
+        draw.PathStroke(color, 0, 1.5F);
+        draw.AddTriangleFilled(
+            ImVec2(center.x - 5.2F, center.y - 4.8F),
+            ImVec2(center.x - 7.4F, center.y - 0.4F),
+            ImVec2(center.x - 2.8F, center.y - 1.0F), color);
+    } else {
+        constexpr float kOuter = 6.0F;
+        constexpr float kInner = 2.0F;
+        draw.AddLine(ImVec2(center.x - kOuter, center.y - kInner),
+                     ImVec2(center.x - kOuter, center.y - kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x - kOuter, center.y - kOuter),
+                     ImVec2(center.x - kInner, center.y - kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x + kInner, center.y - kOuter),
+                     ImVec2(center.x + kOuter, center.y - kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x + kOuter, center.y - kOuter),
+                     ImVec2(center.x + kOuter, center.y - kInner), color, 1.5F);
+        draw.AddLine(ImVec2(center.x - kOuter, center.y + kInner),
+                     ImVec2(center.x - kOuter, center.y + kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x - kOuter, center.y + kOuter),
+                     ImVec2(center.x - kInner, center.y + kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x + kInner, center.y + kOuter),
+                     ImVec2(center.x + kOuter, center.y + kOuter), color, 1.5F);
+        draw.AddLine(ImVec2(center.x + kOuter, center.y + kOuter),
+                     ImVec2(center.x + kOuter, center.y + kInner), color, 1.5F);
+    }
+    if (hovered) ImGui::SetTooltip("%s", tooltip);
+    return clicked;
+}
+
+void DrawCameraToolbar(TrackPreviewState& state, bool allow_expand) {
+    constexpr float kButtonWidth = 28.0F;
+    constexpr float kGap = 5.0F;
+    const int count = allow_expand ? 4 : 3;
+    const float width = count * kButtonWidth + (count - 1) * kGap;
+    const float available = ImGui::GetContentRegionAvail().x;
+    const float start_x = ImGui::GetCursorPosX();
+    ImGui::SetCursorPosX(start_x + std::max(0.0F, (available - width) * 0.5F));
+    ImGui::PushID(allow_expand ? "normal_camera_toolbar" : "expanded_camera_toolbar");
+
+    if (CameraButton("##zoom_in", CameraIcon::ZoomIn, "Zoom in", state.zoom < kMaximumZoom)) {
+        ApplyZoom(state, 1.0F);
+    }
+    ImGui::SameLine(0.0F, kGap);
+    if (CameraButton("##zoom_out", CameraIcon::ZoomOut, "Zoom out", state.zoom > kMinimumZoom)) {
+        ApplyZoom(state, -1.0F);
+    }
+    ImGui::SameLine(0.0F, kGap);
+    if (CameraButton("##reset", CameraIcon::Reset, "Reset camera", true)) {
+        ResetCamera(state);
+    }
+    if (allow_expand) {
+        ImGui::SameLine(0.0F, kGap);
+        if (CameraButton("##expand", CameraIcon::Expand, "Expand preview", true)) {
+            state.expanded = true;
+        }
+    }
+    ImGui::PopID();
+    ImGui::SetCursorPosX(start_x);
+}
+
+void DrawExpandedPreview(const Track& track,
+                         const std::optional<CircuitBounds>& bounds,
+                         TrackPreviewState& state) {
+    constexpr const char* kPopup = "##expanded_track_preview";
+    if (state.expanded && !ImGui::IsPopupOpen(kPopup)) {
+        ImGui::OpenPopup(kPopup);
+    }
+    if (!state.expanded) return;
+
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const ImVec2 size(
+        std::max(320.0F, viewport->Size.x - 48.0F),
+        std::max(260.0F, viewport->Size.y - 48.0F));
+    ImGui::SetNextWindowPos(
+        ImVec2(viewport->Pos.x + viewport->Size.x * 0.5F,
+               viewport->Pos.y + viewport->Size.y * 0.5F),
+        ImGuiCond_Always, ImVec2(0.5F, 0.5F));
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0F, 18.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0F);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0F);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, setup::kPanel);
+    ImGui::PushStyleColor(ImGuiCol_Border, setup::kPanelBorder);
+    if (ImGui::BeginPopupModal(
+            kPopup, nullptr,
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        bool close = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        const ImVec2 header = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ui::TextAt(ImGui::GetWindowDrawList(), header, Face::PlexSemiBold, 9.0F,
+                   setup::kPillText, "EXPANDED CIRCUIT PREVIEW");
+        ui::TextAt(ImGui::GetWindowDrawList(), ImVec2(header.x, header.y + 15.0F),
+                   Face::SpaceBold, 20.0F, setup::kTitle, track.name.c_str());
+        const char* hint = "Left-drag to orbit  \xC2\xB7  Right-drag or Shift-drag to pan  \xC2\xB7  Scroll to zoom";
+        ui::TextAt(ImGui::GetWindowDrawList(), ImVec2(header.x, header.y + 41.0F),
+                   Face::PlexRegular, 10.0F, setup::kMuted2, hint);
+
+        ImGui::SetCursorScreenPos(ImVec2(header.x + width - 57.0F, header.y));
+        if (ui::Pill("##close_expanded", "CLOSE", false)) close = true;
+        ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + 62.0F));
+
+        const bool interactive = bounds && bounds->has_elevation;
+        const float canvas_height = ImGui::GetContentRegionAvail().y -
+            (interactive ? kToolbarHeight + ImGui::GetStyle().ItemSpacing.y : 0.0F);
+        if (canvas_height > 24.0F) {
+            DrawCanvas("##expanded_track_canvas", track, bounds,
+                       ImVec2(width, canvas_height), state);
+            if (interactive) DrawCameraToolbar(state, false);
+        }
+
+        if (close) {
+            state.expanded = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
 }
 
 void DrawConditions(const char* preset, const std::string& wind, float rain_pct, ImVec2 size) {
@@ -408,7 +668,9 @@ void DrawConditions(const char* preset, const std::string& wind, float rain_pct,
 
 }  // namespace
 
-void DrawTrackPreview(const Track& track, const Weather& weather, const std::string& wind) {
+void DrawTrackPreview(const Track& track, const Weather& weather,
+                      const std::string& wind, TrackPreviewState& state) {
+    SyncCameraToGeometry(track, state);
     const char* preset = WeatherPresetName(weather.preset);
     const ImVec2 header = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
@@ -450,12 +712,18 @@ void DrawTrackPreview(const Track& track, const Weather& weather, const std::str
     }
 
     constexpr float kFooterHeight = 48.0F;
+    const bool interactive = bounds && bounds->has_elevation;
     const float available = ImGui::GetContentRegionAvail().y;
-    const float canvas_height = available - kFooterHeight - ImGui::GetStyle().ItemSpacing.y;
+    const float controls_height = interactive
+        ? kToolbarHeight + ImGui::GetStyle().ItemSpacing.y : 0.0F;
+    const float canvas_height = available - kFooterHeight -
+        ImGui::GetStyle().ItemSpacing.y - controls_height;
     if (canvas_height > 0.0F) {
-        DrawCanvas(track, bounds, ImVec2(width, canvas_height));
+        DrawCanvas("##track_canvas", track, bounds, ImVec2(width, canvas_height), state);
+        if (interactive) DrawCameraToolbar(state, true);
     }
     if (available >= kFooterHeight) {
         DrawConditions(preset, wind, weather.rain_pct, ImVec2(width, kFooterHeight));
     }
+    DrawExpandedPreview(track, bounds, state);
 }

@@ -697,6 +697,10 @@ void DrawTrackSetupScreen(App& app) {
         ImVec2(x + detail_width + kColumnGap, top),
         ImVec2(preview_width, height),
         ImVec2(kPreviewPadding, kPreviewPadding));
-    DrawTrackPreview(app.track, app.weather, FormatSpeed(app, app.weather.wind_kmh));
+    DrawTrackPreview(
+        app.track,
+        app.weather,
+        FormatSpeed(app, app.weather.wind_kmh),
+        app.track_preview);
     EndPanel();
 }
