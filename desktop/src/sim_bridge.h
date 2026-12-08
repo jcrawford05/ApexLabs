@@ -16,6 +16,11 @@
 // Engine version string stored with physics runs.
 extern const char* const kPhysicsEngineVersion;
 
+// Where the build copies physics/data (base_directory ends with a separator).
+inline std::string PhysicsDataDir(const std::string& base_directory) {
+    return base_directory + "assets/physics";
+}
+
 // physics_data_dir is the folder holding physics/data's JSON files (the app
 // copies them to assets/physics). Returns false with a reason when the data
 // cannot be loaded, a part is not in the physics data, or the track cannot be

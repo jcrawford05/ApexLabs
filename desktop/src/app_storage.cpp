@@ -9,6 +9,7 @@
 
 #include "app.h"
 #include "sample_model.h"
+#include "sim_bridge.h"
 #include "storage.h"
 
 using nlohmann::json;
@@ -164,12 +165,9 @@ struct SeedRunSpec {
 const SeedRunSpec kSeedRuns[] = {
     {"Monza", "Baseline", "2026-11-03"},
     {"Monza", "Low Drag Monza Setup", "2026-11-05"},
-    {"Monza", "High Downforce", "2026-11-07"},
     {"Monaco", "Baseline", "2026-11-10"},
-    {"Monaco", "High Downforce", "2026-11-12"},
     {"Monaco", "Soft Sprint Trial", "2026-11-14"},
     {"Silverstone", "Baseline", "2026-11-17"},
-    {"Silverstone", "Baseline High Downforce", "2026-11-19"},
     {"Silverstone", "Soft Sprint Trial", "2026-11-21"},
 };
 
@@ -229,8 +227,8 @@ void SeedDefaultData(apex::db::Database& db, const std::string& base_directory) 
             }
         }
 
-        // Sample runs from the sample model; each is compared with the run
-        // before it on the same track.
+        // Sample runs from the physics engine (the sample model if it can't
+        // run one); each is compared with the run before it on the same track.
         std::map<std::string, RunResult> previous;
         for (const SeedRunSpec& spec : kSeedRuns) {
             auto course = db.LoadCourse(spec.track);
@@ -241,10 +239,14 @@ void SeedDefaultData(apex::db::Database& db, const std::string& base_directory) 
             const Track track = storage::TrackFromJson(*course);
             const Vehicle vehicle = storage::VehicleFromJson(*car);
             RunResult run;
-            if (!MakeModelRun(track, vehicle, Weather{}, &run, nullptr)) {
+            if (MakePhysicsRun(track, vehicle, Weather{}, SurfaceSettings{}, SimulationSettings{},
+                               PhysicsDataDir(base_directory), &run, nullptr)) {
+                run.engine_version = kPhysicsEngineVersion;
+            } else if (MakeModelRun(track, vehicle, Weather{}, &run, nullptr)) {
+                run.engine_version = storage::kSampleEngineVersion;
+            } else {
                 continue;
             }
-            run.engine_version = storage::kSampleEngineVersion;
             auto prev = previous.find(spec.track);
             if (prev != previous.end()) {
                 const RunResult& ref = prev->second;
@@ -441,18 +443,25 @@ bool App::EnsureTrackSaved(std::string* error) {
 // ---- Runs ----------------------------------------------------------------------
 
 void App::RunSimulation() {
-    // Until the physics engine is connected, runs come from the sample model:
-    // the track's real reference lap adjusted for this car, labelled as
-    // sample data.
+    // Runs come from the physics engine (sim_bridge.h). If it can't run this
+    // lap, the sample model (the track's real reference lap adjusted for this
+    // car, labelled as sample data) stands in and the reason is shown.
     RunResult next;
     std::string why_not;
-    if (!MakeModelRun(track, vehicle, weather, &next, &why_not)) {
-        ShowToast(why_not, 5.0);
-        return;
+    if (MakePhysicsRun(track, vehicle, weather, surface, sim, PhysicsDataDir(base_directory), &next,
+                       &why_not)) {
+        next.engine_version = kPhysicsEngineVersion;
+    } else {
+        std::string sample_why_not;
+        if (!MakeModelRun(track, vehicle, weather, &next, &sample_why_not)) {
+            ShowToast(why_not + " " + sample_why_not, 5.0);
+            return;
+        }
+        ShowToast(why_not + " Showing sample data instead.", 5.0);
+        next.engine_version = storage::kSampleEngineVersion;
     }
     next.saved = false;
     next.run_id = 0;
-    next.engine_version = storage::kSampleEngineVersion;
 
     // Deltas against the reference run from Settings, if there is one.
     next.reference_run_id = 0;

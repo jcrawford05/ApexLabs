@@ -69,6 +69,13 @@ add_subdirectory(
   ${CMAKE_CURRENT_BINARY_DIR}/apex_db
   EXCLUDE_FROM_ALL)
 
+# Physics engine (../physics): the apex_physics library. Its tests and the
+# apexsim CLI are off when it is included from here.
+add_subdirectory(
+  ${CMAKE_CURRENT_SOURCE_DIR}/../physics
+  ${CMAKE_CURRENT_BINARY_DIR}/apex_physics
+  EXCLUDE_FROM_ALL)
+
 add_executable(apex_lab_desktop
   src/app.cpp
   src/app_storage.cpp
@@ -83,6 +90,7 @@ add_executable(apex_lab_desktop
   src/screens/start_screen.cpp
   src/screens/track_setup_screen.cpp
   src/setup_common.cpp
+  src/sim_bridge.cpp
   src/storage.cpp
   src/theme.cpp
   src/textures.cpp
@@ -92,7 +100,7 @@ add_executable(apex_lab_desktop
   src/viewport3d.cpp
   src/widgets.cpp)
 target_include_directories(apex_lab_desktop PRIVATE src third_party)
-target_link_libraries(apex_lab_desktop PRIVATE apex_imgui apex_db)
+target_link_libraries(apex_lab_desktop PRIVATE apex_imgui apex_db apex_physics)
 
 if(MSVC)
   target_compile_options(apex_lab_desktop PRIVATE /W4 /utf-8)
@@ -120,4 +128,7 @@ add_custom_command(TARGET apex_lab_desktop POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/../database/data/tracks
           $<TARGET_FILE_DIR:apex_lab_desktop>/assets/database/tracks
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+          ${CMAKE_CURRENT_SOURCE_DIR}/../physics/data
+          $<TARGET_FILE_DIR:apex_lab_desktop>/assets/physics
   COMMENT "Copying Apex Lab desktop assets")

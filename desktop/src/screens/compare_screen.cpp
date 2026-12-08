@@ -13,7 +13,7 @@
 #include "apex_db.h"
 #include "app.h"
 #include "imgui.h"
-#include "sample_model.h"
+#include "sim_bridge.h"
 #include "storage.h"
 #include "theme.h"
 #include "widgets.h"
@@ -116,7 +116,7 @@ std::vector<float> GapTrace(const Track& track, const RunSummary& a, const RunSu
     return gap;
 }
 
-// Which run's value of each differing setting is faster, per the sample model.
+// Which run's value of each differing setting is faster, per the physics engine.
 // For every setting (or part) that differs, the other run's value is swapped
 // into each car on its own and the lap re-run; the two lap changes are added so
 // the answer doesn't depend on which run is A. +1 = Run A's value is faster,
@@ -146,8 +146,9 @@ std::map<std::string, int> FasterValues(App& app, const RunSummary& a, const Run
     };
     const Weather wa = weather_of(a), wb = weather_of(b);
     auto lap = [&](const json& car, const Weather& w) {
-        RunResult out;
-        return MakeModelRun(track, storage::VehicleFromJson(car), w, &out, nullptr) ? out.lap_time_s : -1.0F;
+        // Runs don't store their surface or simulation settings yet: use the defaults.
+        return PhysicsLapTime(track, storage::VehicleFromJson(car), w, SurfaceSettings{}, SimulationSettings{},
+                              PhysicsDataDir(app.base_directory));
     };
     const float lap_a = lap(car_a, wa), lap_b = lap(car_b, wb);
     if (lap_a < 0 || lap_b < 0) return cached;

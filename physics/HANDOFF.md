@@ -55,22 +55,30 @@ defines the phases named below. The model equations are in
   (Neumaier), float and int `%`, `round()` and `math.hypot`. Keep Python's
   left-to-right operation order when you edit a formula.
   One lap takes about 10 to 25 ms (Release).
-- **Desktop bridge written, not connected.** `desktop/src/sim_bridge.{h,cpp}`
+- **Desktop bridge connected (2026-12-07).** `desktop/src/sim_bridge.{h,cpp}`
   turns the Setup screens' `Track`, `Vehicle`, `Weather`, `SurfaceSettings`
   and `SimulationSettings` into physics inputs.
   `MakePhysicsRun` returns a `RunResult` with sections, sectors, top speed,
   5 m telemetry (with tire temperature) and per-section setup effects. The
   effects come from re-solving with each setting group put back to the default
   car. `PhysicsLapTime` returns only a lap time, for the Compare screen.
-  Nothing in the app calls the bridge yet; the hookup steps are under "Open
-  items". It was checked in a scratch build against `apexsim`: the same
-  Silverstone run (3 laps, 40 % rain) gives 1:49.435 against 1:49.434. The
-  bridge adds up the sections rounded to the millisecond.
+  The app builds `apex_physics` (`desktop/CMakeLists.txt`) and copies
+  `physics/data` to `assets/physics`. Run Simulation, the seeded sample runs
+  and the Compare screen's setup scoring all call the bridge. If the engine
+  cannot run a lap (an unknown part, a bad track), Run Simulation falls back
+  to the sample model and shows the reason. Checked against `apexsim`: the
+  same Silverstone run (3 laps, 40 % rain) gives 1:49.435 against 1:49.434.
+  The bridge adds up the sections rounded to the millisecond.
+  The sample cars that used a "High Downforce Package" (High Downforce,
+  Baseline High Downforce, Baseline Wet Test) were dropped from
+  `database/data/sample_cars.json` and from the seeded runs; the physics data
+  has only the Low Downforce Package. They are left over from before the engine
+  existed, when the sample model needed cars that differed.
 - **Not started:** Track D (OpenF1 calibration) and the real second-tier
   modules (tire temperature and wear, brake thermal, wet running, wind) that
   replace the placeholders.
-- **Next:** connect the bridge to the app (needs the desktop owners' approval).
-  Any model change goes in Python first, then `make_golden.py`, then the same
+- **Next:** seed the preset comparison cars and calibrate (Track D). Any
+  model change goes in Python first, then `make_golden.py`, then the same
   change in C++ until `ctest` passes.
 
 ## Run it
@@ -138,14 +146,6 @@ The `run` command also takes `--laps N` and `--rain-pct P`.
 - The Core, Overview and Sources pages still cite FIA Issue 20; the data uses Issue 21.
 - Desktop defaults (`vehicle.h`, `sample_vehicle.json`) still say 3.60 m and 745 kW.
 - Decisions D4 to D10 in the plan are still open.
-- **Desktop hookup (outside physics, needs approval).**
-  1. In `desktop/CMakeLists.txt`, add `add_subdirectory(../physics)`, link
-     `apex_physics`, and add `src/sim_bridge.cpp`.
-  2. Copy `physics/data` to `assets/physics` after the build.
-  3. Call `MakePhysicsRun` instead of `MakeModelRun` at the three call sites
-     (`app_storage.cpp` seed runs and `RunSimulation`, `compare_screen.cpp`).
-     These calls also need the Surface and Simulation settings.
-  4. Store `kPhysicsEngineVersion` with each run.
 - Database and UI items the physics model now supports:
   - `simulation_runs` has no columns for surface, roughness, evolution, laps,
     start or fuel.
