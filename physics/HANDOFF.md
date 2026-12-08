@@ -45,12 +45,33 @@ defines the phases named below. The model equations are in
   against 85.8 s) and Silverstone trace correlation (0.897 against 0.9). The
   causes are the placeholder car (about half a 2024 car's downforce) and the
   15 m outline smoothing; calibration is Track D.
-- **Not started:** Track D (OpenF1 calibration), Track C (C++ port and desktop),
-  the real second-tier modules (tire temperature and wear, brake thermal,
-  wet running, wind) that replace the placeholders. There is no C++ under
-  `physics/` yet.
-- **Next:** the C++ port of the Core plus the conditions model, against
-  `physics/golden`.
+- **C++ port done (2026-12-07, Track C).** `physics/include/apex/physics` and
+  `physics/src` are a static library, `apex_physics`, that ports every Python
+  module (Core plus conditions). `apex_physics_tests` reads every file in
+  `physics/golden` and checks all of them (56,676 values) at the plan's §5.1
+  tolerances. `apexsim` is the C++ twin of `python -m apexphys run`. The only
+  dependency is nlohmann_json, and only in `src/io/params_json.cpp`.
+  To match Python to the last bit, `numeric.h` copies Python's `sum()`
+  (Neumaier), float and int `%`, `round()` and `math.hypot`. Keep Python's
+  left-to-right operation order when you edit a formula.
+  One lap takes about 10 to 25 ms (Release).
+- **Desktop bridge written, not connected.** `desktop/src/sim_bridge.{h,cpp}`
+  turns the Setup screens' `Track`, `Vehicle`, `Weather`, `SurfaceSettings`
+  and `SimulationSettings` into physics inputs.
+  `MakePhysicsRun` returns a `RunResult` with sections, sectors, top speed,
+  5 m telemetry (with tire temperature) and per-section setup effects. The
+  effects come from re-solving with each setting group put back to the default
+  car. `PhysicsLapTime` returns only a lap time, for the Compare screen.
+  Nothing in the app calls the bridge yet; the hookup steps are under "Open
+  items". It was checked in a scratch build against `apexsim`: the same
+  Silverstone run (3 laps, 40 % rain) gives 1:49.435 against 1:49.434. The
+  bridge adds up the sections rounded to the millisecond.
+- **Not started:** Track D (OpenF1 calibration) and the real second-tier
+  modules (tire temperature and wear, brake thermal, wet running, wind) that
+  replace the placeholders.
+- **Next:** connect the bridge to the app (needs the desktop owners' approval).
+  Any model change goes in Python first, then `make_golden.py`, then the same
+  change in C++ until `ctest` passes.
 
 ## Run it
 
@@ -60,6 +81,15 @@ From `physics/py` (the virtual environment is git-ignored; recreate it per `READ
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m apexphys run --car ..\..\database\data\sample_vehicle.json --track ..\..\database\data\sample_track.json
 .venv\Scripts\python tools\make_golden.py
+```
+
+C++ (from `physics`, with CMake 3.20+ and MSVC or any C++17 compiler):
+
+```
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release
+build\Release\apexsim --car ..\database\data\sample_vehicle.json --track ..\database\data\sample_track.json
 ```
 
 Sample car on the Demo Circuit at the UI defaults: flying lap 1:03.992, standing-start lap 1:09.079, top speed 340 km/h (rev limit).
@@ -108,6 +138,24 @@ The `run` command also takes `--laps N` and `--rain-pct P`.
 - The Core, Overview and Sources pages still cite FIA Issue 20; the data uses Issue 21.
 - Desktop defaults (`vehicle.h`, `sample_vehicle.json`) still say 3.60 m and 745 kW.
 - Decisions D4 to D10 in the plan are still open.
+- **Desktop hookup (outside physics, needs approval).**
+  1. In `desktop/CMakeLists.txt`, add `add_subdirectory(../physics)`, link
+     `apex_physics`, and add `src/sim_bridge.cpp`.
+  2. Copy `physics/data` to `assets/physics` after the build.
+  3. Call `MakePhysicsRun` instead of `MakeModelRun` at the three call sites
+     (`app_storage.cpp` seed runs and `RunSimulation`, `compare_screen.cpp`).
+     These calls also need the Surface and Simulation settings.
+  4. Store `kPhysicsEngineVersion` with each run.
+- Database and UI items the physics model now supports:
+  - `simulation_runs` has no columns for surface, roughness, evolution, laps,
+    start or fuel.
+  - The preset comparison cars (Baseline, Low and High downforce, Qualifying
+    trim, Race trim, Wet) still need seeding into `cars`.
+  - The "real world" comparison needs an OpenF1 race average.
+  - Results shows only one lap of a multi-lap run (the bridge picks the
+    fastest).
+  - The Surface panel's effective-grip figure and the Car Setup readouts are
+    still heuristics.
 
 ## Working preferences
 
