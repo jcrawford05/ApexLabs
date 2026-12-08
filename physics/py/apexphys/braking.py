@@ -6,7 +6,9 @@ from C3 and C4, so the most the car can brake with is
 
     F_b,max = min(G_f / beta, G_r / (1 - beta)),
 
-the axle that reaches its limit first being the limiting axle. The axle loads
+the axle that reaches its limit first being the limiting axle. The track
+conditions scale that by ``brake_force_scale`` (closed brake ducts stand in
+for fade, conditions.py). The axle loads
 depend on the deceleration, which in turn depends on the force, so the limit is
 the fixed point of that map. Braking moves load forward by ``m a h / L``; the
 map has slope about ``mu h / (L beta)``, well below one, so it converges fast.
@@ -74,7 +76,7 @@ def brake_state(
     force = 0.0
     for _ in range(BRAKE_ITERATIONS):
         by_front, by_rear, _, _ = limits(force)
-        new = min(by_front, by_rear)
+        new = case.brake_force_scale * min(by_front, by_rear)
         if abs(new - force) <= BRAKE_TOLERANCE_N:
             force = new
             break

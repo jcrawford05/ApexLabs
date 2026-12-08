@@ -68,3 +68,11 @@ def test_run_options(tmp_path, capsys):
 def test_run_rejects_a_non_positive_step(capsys):
     assert main(["run", "--car", str(SAMPLE_CAR), "--track", str(SAMPLE_TRACK), "--ds", "0"]) == 2
     assert "error: --ds must be positive" in capsys.readouterr().err
+
+
+def test_run_laps_and_rain_options(capsys):
+    assert main(["run", "--car", str(SAMPLE_CAR), "--track", str(SAMPLE_TRACK),
+                 "--ds", "10", "--laps", "2", "--rain-pct", "50"]) == 0
+    out = capsys.readouterr().out
+    assert "lap  2:" in out and "Fastest lap:" in out and "rain 50 %" in out
+    assert main(["run", "--car", str(SAMPLE_CAR), "--track", str(SAMPLE_TRACK), "--laps", "0"]) == 2

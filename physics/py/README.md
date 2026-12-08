@@ -21,8 +21,8 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m apexphys straight-line --car ..\..\database\data\sample_vehicle.json --plots plots
 ```
 
-`run` solves one lap and prints the lap, sector and segment times (`--ds`,
-`--fuel-kg`, `--standing-start`; `--plots DIR` writes the speed trace).
+`run` solves one lap (or `--laps N` laps) and prints the lap, sector and segment times (`--ds`,
+`--fuel-kg`, `--standing-start`, `--laps N`, `--rain-pct P`; `--plots DIR` writes the speed trace).
 `straight-line` prints mass, top speed and standing-start times, and with
 `--plots` writes the tractive-force diagram and the acceleration run.
 

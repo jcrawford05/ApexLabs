@@ -11,6 +11,7 @@ from pathlib import Path
 
 from apexphys import units
 from apexphys.types import (
+    BRAKE_COOLING,
     GRIP_STATES,
     POSITION_PARTS,
     SEGMENT_TYPES,
@@ -20,6 +21,7 @@ from apexphys.types import (
     CarParams,
     CarSetup,
     Chassis,
+    ConditionsCalibration,
     Environment,
     Floor,
     PowerUnit,
@@ -36,7 +38,7 @@ from apexphys.types import (
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 SCHEMA_VERSION = 1
-BRAKE_COOLING = ("Closed", "Standard", "Open")
+WET_STATES = ("dry", "damp", "wet")
 # Setup keys that older car files still carry but the model no longer uses.
 # floor_load_pct: floor load is now calculated from ride height, rake and the
 # era (Core page, C2), not set by the user.
@@ -230,6 +232,65 @@ def _tire_compound(row: dict, where: str) -> TireCompound:
         ),
         pressure_loss_per_pa2=_non_negative(row, "tire_pressure_loss_per_psi2", where)
         / units.PA_PER_PSI**2,
+        wet_grip_factors=_factor_triple(
+            _get(row, "wet_grip_factors", where), WET_STATES, f"{where}: wet_grip_factors"
+        ),
+        optimal_track_temp_k=units.c_to_k(_num(row, "optimal_track_temp_c", where)),
+        grip_loss_per_lap=_non_negative(row, "grip_loss_per_lap", where),
+    )
+
+
+def _factor_triple(obj: dict, keys: tuple[str, ...], where: str) -> tuple[float, ...]:
+    """Positive factors keyed by ``keys``, in that order."""
+    if not isinstance(obj, dict):
+        raise ParamError(f"{where}: must be an object with keys {', '.join(keys)}")
+    return tuple(_positive(obj, key, where) for key in keys)
+
+
+def _conditions(obj: dict, where: str) -> ConditionsCalibration:
+    rain = _get(obj, "rain", where)
+    temp = _get(obj, "track_temperature", where)
+    rough = _get(obj, "roughness", where)
+    evo = _get(obj, "track_evolution", where)
+    cooling = _get(obj, "brake_cooling", where)
+    tire_temp = _get(obj, "tire_temperature_channel", where)
+    damp = _positive(rain, "damp_rain_pct", f"{where}: rain")
+    wet = _positive(rain, "wet_rain_pct", f"{where}: rain")
+    if not damp < wet < 100.0:
+        raise ParamError(f"{where}: rain needs 0 < damp_rain_pct < wet_rain_pct < 100")
+    return ConditionsCalibration(
+        damp_rain_frac=units.pct_to_frac(damp),
+        wet_rain_frac=units.pct_to_frac(wet),
+        standing_water_factor=_positive(rain, "standing_water_factor", f"{where}: rain"),
+        track_temp_loss_per_k2=_non_negative(temp, "grip_loss_per_k2", f"{where}: track_temperature"),
+        track_temp_min_factor=_positive(temp, "min_factor", f"{where}: track_temperature"),
+        grip_state_factors=_factor_triple(
+            _get(obj, "grip_state_factors", where), GRIP_STATES, f"{where}: grip_state_factors"
+        ),
+        roughness_grip_loss=_non_negative(rough, "grip_loss_at_100_pct", f"{where}: roughness"),
+        roughness_floor_loss=_non_negative(rough, "floor_loss_at_100_pct", f"{where}: roughness"),
+        evolution_gain_per_lap=_non_negative(evo, "grip_gain_per_lap", f"{where}: track_evolution"),
+        evolution_max_gain=_non_negative(evo, "max_gain", f"{where}: track_evolution"),
+        brake_cooling_drag_factors=_factor_triple(
+            _get(cooling, "drag_factors", f"{where}: brake_cooling"),
+            BRAKE_COOLING,
+            f"{where}: brake_cooling.drag_factors",
+        ),
+        brake_cooling_brake_factors=_factor_triple(
+            _get(cooling, "brake_force_factors", f"{where}: brake_cooling"),
+            BRAKE_COOLING,
+            f"{where}: brake_cooling.brake_force_factors",
+        ),
+        fuel_burn_kg_per_m=_non_negative(obj, "fuel_burn_kg_per_km", where) / 1000.0,
+        wind_from_rad=units.deg_to_rad(_num(obj, "wind_from_deg", where)),
+        tire_temp_k_per_g=_num(tire_temp, "rise_k_per_g", f"{where}: tire_temperature_channel"),
+        tire_temp_reference_g=_num(tire_temp, "reference_g", f"{where}: tire_temperature_channel"),
+        tire_temp_track_coupling=_num(
+            tire_temp, "track_coupling", f"{where}: tire_temperature_channel"
+        ),
+        tire_temp_rain_cooling_k=_num(
+            tire_temp, "rain_cooling_k", f"{where}: tire_temperature_channel"
+        ),
     )
 
 
@@ -375,6 +436,10 @@ def load_physics_data(data_dir: Path | str = DEFAULT_DATA_DIR) -> PhysicsData:
             ),
             c_rr0=_num(rolling, "c0", rolling_where),
             c_rr2_s2_per_m2=_num(rolling, "c2_s2_per_m2", rolling_where),
+            conditions=_conditions(
+                _get(calibration, "conditions", str(calibration_path)),
+                f"{calibration_path}: conditions",
+            ),
         ),
     )
 

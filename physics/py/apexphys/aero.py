@@ -97,15 +97,28 @@ class AeroState:
         return self.cla_front_wing + self.cla_rear_wing + self.cla_floor
 
 
-def _evaluate(car: CarParams, h_front_m: float, h_rear_m: float) -> AeroState:
+def _evaluate(
+    car: CarParams,
+    h_front_m: float,
+    h_rear_m: float,
+    drag_scale: float = 1.0,
+    floor_scale: float = 1.0,
+) -> AeroState:
+    """``drag_scale`` and ``floor_scale`` are the track-condition factors of
+    ``conditions.py`` (brake cooling drag, roughness on the floor)."""
     pkg, setup = car.aero, car.setup
     rake = math.atan((h_rear_m - h_front_m) / car.chassis.wheelbase_m)
 
     cl_fw = wing_lift_coefficient(pkg.front_wing, setup.front_wing_rad, h_front_m)
     cl_rw = wing_lift_coefficient(pkg.rear_wing, setup.rear_wing_rad, h_rear_m)
-    cl_fl = era_floor_scale(car) * pkg.floor.cl_ref * floor_curve(pkg.floor, h_front_m, rake)
+    cl_fl = (
+        floor_scale
+        * era_floor_scale(car)
+        * pkg.floor.cl_ref
+        * floor_curve(pkg.floor, h_front_m, rake)
+    )
 
-    cda = (
+    cda = drag_scale * (
         pkg.body_drag_area_m2
         + pkg.front_wing.area_m2 * wing_drag_coefficient(pkg.front_wing, cl_fw)
         + pkg.rear_wing.area_m2 * wing_drag_coefficient(pkg.rear_wing, cl_rw)
@@ -129,7 +142,13 @@ def static_state(car: CarParams) -> AeroState:
     return _evaluate(car, car.setup.front_ride_height_m, car.setup.rear_ride_height_m)
 
 
-def solve_state(car: CarParams, rho: float, v_air: float) -> AeroState:
+def solve_state(
+    car: CarParams,
+    rho: float,
+    v_air: float,
+    drag_scale: float = 1.0,
+    floor_scale: float = 1.0,
+) -> AeroState:
     """Coefficients at ``v_air`` with the ride height the downforce leaves.
 
     Fixed-point iteration on the two dynamic ride heights, damped. The loop
@@ -139,7 +158,7 @@ def solve_state(car: CarParams, rho: float, v_air: float) -> AeroState:
     setup, chassis = car.setup, car.chassis
     q = 0.5 * rho * v_air * v_air
     h_f, h_r = setup.front_ride_height_m, setup.rear_ride_height_m
-    state = _evaluate(car, h_f, h_r)
+    state = _evaluate(car, h_f, h_r, drag_scale, floor_scale)
     if q == 0.0:
         return state
     for _ in range(MAX_ITERATIONS):
@@ -150,7 +169,7 @@ def solve_state(car: CarParams, rho: float, v_air: float) -> AeroState:
         step = max(abs(new_f - h_f), abs(new_r - h_r))
         h_f += DAMPING * (new_f - h_f)
         h_r += DAMPING * (new_r - h_r)
-        state = _evaluate(car, h_f, h_r)
+        state = _evaluate(car, h_f, h_r, drag_scale, floor_scale)
         if step < TOLERANCE_M:
             break
     return state
@@ -172,6 +191,8 @@ class AeroTable:
     rho: float
     step_m_s: float
     states: tuple[AeroState, ...]
+    drag_scale: float = 1.0
+    floor_scale: float = 1.0
 
     @property
     def v_max_m_s(self) -> float:
@@ -179,7 +200,7 @@ class AeroTable:
 
     def at(self, v_air: float) -> AeroState:
         if v_air >= self.v_max_m_s:
-            return solve_state(self.car, self.rho, v_air)
+            return solve_state(self.car, self.rho, v_air, self.drag_scale, self.floor_scale)
         position = max(v_air, 0.0) / self.step_m_s
         i = int(position)
         frac = position - i
@@ -197,10 +218,19 @@ class AeroTable:
         )
 
 
-def build_table(car: CarParams, rho: float, v_max_m_s: float) -> AeroTable:
+def build_table(
+    car: CarParams,
+    rho: float,
+    v_max_m_s: float,
+    drag_scale: float = 1.0,
+    floor_scale: float = 1.0,
+) -> AeroTable:
     count = int(math.ceil(v_max_m_s / TABLE_STEP_M_S)) + 2
-    states = tuple(solve_state(car, rho, i * TABLE_STEP_M_S) for i in range(count))
-    return AeroTable(car, rho, TABLE_STEP_M_S, states)
+    states = tuple(
+        solve_state(car, rho, i * TABLE_STEP_M_S, drag_scale, floor_scale)
+        for i in range(count)
+    )
+    return AeroTable(car, rho, TABLE_STEP_M_S, states, drag_scale, floor_scale)
 
 
 def _q(table: AeroTable, v_air: float) -> float:

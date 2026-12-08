@@ -34,6 +34,9 @@ class TrackGrid:
     step_sector: tuple[int, ...]
     # Slope of each step, rise over run (positive uphill); zero without heights.
     step_grade: tuple[float, ...] = ()
+    # Direction of travel of each step, radians from +x (east) towards +y
+    # (north); empty without an outline. Used for the wind (conditions.py).
+    step_heading_rad: tuple[float, ...] = ()
 
     def grade(self, step: int) -> float:
         return self.step_grade[step] if self.step_grade else 0.0
@@ -92,6 +95,24 @@ def _smooth_closed(values: list[float], smoothing_m: float, step_m: float) -> li
     ]
 
 
+def outline_heading(
+    points: tuple[tuple[float, float], ...], smoothing_m: float = OUTLINE_SMOOTHING_M
+) -> tuple[list[float], float]:
+    """Direction of travel (radians from +x towards +y) of each step of a closed outline.
+
+    Entry ``i`` is the heading from node ``i`` to node ``i + 1`` of the evenly
+    resampled, smoothed outline. Returns the headings and the outline's length.
+    """
+    n = len(points)
+    xs, ys, _, total = _resample_closed(points, None)
+    h = total / n
+    xs, ys = _smooth_closed(xs, smoothing_m, h), _smooth_closed(ys, smoothing_m, h)
+    heading = [
+        math.atan2(ys[(i + 1) % n] - ys[i], xs[(i + 1) % n] - xs[i]) for i in range(n)
+    ]
+    return heading, total
+
+
 def outline_curvature(
     points: tuple[tuple[float, float], ...], smoothing_m: float = OUTLINE_SMOOTHING_M
 ) -> tuple[list[float], float]:
@@ -104,12 +125,8 @@ def outline_curvature(
     step is exactly one full turn for a simple closed lap.
     """
     n = len(points)
-    xs, ys, _, total = _resample_closed(points, None)
+    heading, total = outline_heading(points, smoothing_m)
     h = total / n
-    xs, ys = _smooth_closed(xs, smoothing_m, h), _smooth_closed(ys, smoothing_m, h)
-    heading = [
-        math.atan2(ys[(i + 1) % n] - ys[i], xs[(i + 1) % n] - xs[i]) for i in range(n)
-    ]
     curvature = [
         ((heading[i] - heading[i - 1] + math.pi) % (2.0 * math.pi) - math.pi) / h
         for i in range(n)
@@ -136,13 +153,19 @@ def outline_grade(
     return [(zs[(i + 1) % n] - zs[i]) / h for i in range(n)]
 
 
-def _per_step(values: list[float], n_steps: int, ds: float, lap_length_m: float) -> list[float]:
-    """Linear interpolation of node values (evenly spaced round the lap) at step midpoints."""
+def _per_step(
+    values: list[float], n_steps: int, ds: float, lap_length_m: float, offset_m: float = 0.0
+) -> list[float]:
+    """Linear interpolation of node values (evenly spaced round the lap) at step midpoints.
+
+    ``offset_m`` shifts the sample points along the lap (values that belong to
+    the midpoints of the outline's steps, not its nodes, use minus half a step).
+    """
     n = len(values)
     scale = n / lap_length_m  # the outline's own length differs a little from the lap's
     out = []
     for step in range(n_steps):
-        position = (step + 0.5) * ds * scale
+        position = ((step + 0.5) * ds + offset_m) * scale
         i = math.floor(position)
         f = position - i
         a, b = values[i % n], values[(i + 1) % n]
@@ -175,10 +198,21 @@ def discretise(track: TrackModel, ds_m: float) -> TrackGrid:
         segment.append(index)
         sector.append(seg.sector)
     grade: list[float] = []
+    heading: list[float] = []
     if track.geometry_m is not None:
         node_curvature, _ = outline_curvature(track.geometry_m)
         curvature = [abs(k) for k in _per_step(node_curvature, n_steps, ds, length)]
         if track.elevation_m is not None:
             node_grade = outline_grade(track.geometry_m, track.elevation_m)
             grade = _per_step(node_grade, n_steps, ds, length)
-    return TrackGrid(ds, tuple(curvature), tuple(segment), tuple(sector), tuple(grade))
+        # The outline headings belong to its steps, whose midpoints sit half a
+        # step after its nodes; interpolate the direction as a unit vector so
+        # the wrap at +-pi does no harm.
+        outline_steps, _ = outline_heading(track.geometry_m)
+        half = 0.5 * length / len(outline_steps)
+        cos_h = _per_step([math.cos(a) for a in outline_steps], n_steps, ds, length, -half)
+        sin_h = _per_step([math.sin(a) for a in outline_steps], n_steps, ds, length, -half)
+        heading = [math.atan2(s, c) for s, c in zip(sin_h, cos_h)]
+    return TrackGrid(
+        ds, tuple(curvature), tuple(segment), tuple(sector), tuple(grade), tuple(heading)
+    )
