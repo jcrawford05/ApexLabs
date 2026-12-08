@@ -164,7 +164,7 @@ void WeatherPanel(App& app) {
     };
     static const char* const kDescs[] = {
         "Stable ambient conditions with no active precipitation.",
-        "Cloud cover keeps the track cooler; no rain.",
+        "Cloud cover with no active precipitation.",
         "Damp patches; grip drops and braking zones grow.",
         "Standing water; expect much lower grip.",
     };

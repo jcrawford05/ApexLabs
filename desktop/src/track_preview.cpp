@@ -1,7 +1,6 @@
 #include "track_preview.h"
 
-#include <algorithm>
-#include <array>
+#include <algorithm>#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -338,9 +337,17 @@ void DrawStartFinish(ImDrawList& draw, ImVec2 start, ImVec2 next) {
     draw.AddLine(a, b, kWhite, 2.0F);
 }
 
-void DrawCircuit(ImDrawList& draw, const std::vector<TrackPoint>& points,
-                 const CircuitBounds& bounds, ImVec2 origin, ImVec2 size,
-                 const TrackPreviewState& state) {
+struct CircuitAnnotations {
+    ImVec2 start;
+    ImVec2 next;
+    ImVec2 low;
+    ImVec2 high;
+    double elevation_range = 0.0;
+};
+
+std::optional<CircuitAnnotations> DrawCircuit(
+    ImDrawList& draw, const std::vector<TrackPoint>& points, const CircuitBounds& bounds,
+    ImVec2 origin, ImVec2 size, const TrackPreviewState& state) {
     const bool is_3d = bounds.has_elevation;
     const double base_z = is_3d ? points[bounds.lowest].z : 0.0;
     const Point2 center = bounds.xy.Center();
@@ -410,39 +417,55 @@ void DrawCircuit(ImDrawList& draw, const std::vector<TrackPoint>& points,
     if (SamePosition(path.front(), path.back())) {
         path.pop_back();
     }
-    if (path.size() < 3) return;
+    if (path.size() < 3) return std::nullopt;
 
     const int count = static_cast<int>(path.size());
     draw.AddPolyline(path.data(), count, WithAlpha(kRed, 42), ImDrawFlags_Closed, 7.0F);
     draw.AddPolyline(path.data(), count, kRed, ImDrawFlags_Closed, 3.0F);
 
     // Track::geometry starts at the lap line and implies a closed loop.
-    SceneLabels labels(origin, size);
-    DrawStartFinish(draw, path.front(), path[1]);
-    labels.Draw(draw, path.front(), "S/F", setup::kValue);
+    CircuitAnnotations annotations{};
+    annotations.start = path.front();
+    annotations.next = path[1];
     if (is_3d && points[bounds.highest].z - base_z >= 0.05) {
-        const ImVec2 lo = elevated(points[bounds.lowest]);
-        const ImVec2 hi = elevated(points[bounds.highest]);
-        draw.AddCircleFilled(lo, 3.5F, setup::kMap);
-        draw.AddCircle(lo, 3.5F, setup::kLabel);
-        draw.AddCircleFilled(hi, 3.5F, setup::kAccentValue);
+        annotations.low = elevated(points[bounds.lowest]);
+        annotations.high = elevated(points[bounds.highest]);
+        annotations.elevation_range = points[bounds.highest].z - base_z;
+    }
+    return annotations;
+}
+
+void DrawAnnotations(ImDrawList& draw, ImVec2 origin, ImVec2 size,
+                     const CircuitAnnotations& annotations) {
+    SceneLabels labels(origin, size);
+    DrawStartFinish(draw, annotations.start, annotations.next);
+    labels.Draw(draw, annotations.start, "S/F", setup::kValue);
+    if (annotations.elevation_range > 0.0) {
+        draw.AddCircleFilled(annotations.low, 3.5F, setup::kMap);
+        draw.AddCircle(annotations.low, 3.5F, setup::kLabel);
+        draw.AddCircleFilled(annotations.high, 3.5F, setup::kAccentValue);
         char high[40];
-        std::snprintf(high, sizeof(high), "High +%.1f m", points[bounds.highest].z - base_z);
-        labels.Draw(draw, hi, high, setup::kAccentValue);
-        labels.Draw(draw, lo, "Low 0 m", setup::kLabel);
+        std::snprintf(high, sizeof(high), "High +%.1f m", annotations.elevation_range);
+        labels.Draw(draw, annotations.high, high, setup::kAccentValue);
+        labels.Draw(draw, annotations.low, "Low 0 m", setup::kLabel);
     }
 }
 
-void DrawCanvas(const char* id, const Track& track,
+void DrawCanvas(const char* id, const Track& track, const Weather& weather,
                 const std::optional<CircuitBounds>& bounds, ImVec2 size,
                 TrackPreviewState& state) {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 end(origin.x + size.x, origin.y + size.y);
     ImDrawList& draw = *ImGui::GetWindowDrawList();
-    draw.AddRectFilled(origin, end, setup::kMap, 9.0F);
+    TrackPreviewWeather::DrawBackground(draw, origin, size, weather);
     draw.PushClipRect(origin, end, true);
+    std::optional<CircuitAnnotations> annotations;
     if (bounds && std::min(size.x, size.y) > 24.0F) {
-        DrawCircuit(draw, track.geometry, *bounds, origin, size, state);
+        annotations = DrawCircuit(draw, track.geometry, *bounds, origin, size, state);
+    }
+    state.weather_animation.DrawOverlay(draw, origin, size, weather);
+    if (annotations) {
+        DrawAnnotations(draw, origin, size, *annotations);
     } else if (!bounds) {
         const char* message = "Circuit geometry unavailable";
         const ImVec2 text = ui::TextSize(Face::PlexRegular, 12.0F, message);
@@ -577,7 +600,7 @@ void DrawCameraToolbar(TrackPreviewState& state, bool allow_expand) {
     ImGui::SetCursorPosX(start_x);
 }
 
-void DrawExpandedPreview(const Track& track,
+void DrawExpandedPreview(const Track& track, const Weather& weather,
                          const std::optional<CircuitBounds>& bounds,
                          TrackPreviewState& state) {
     constexpr const char* kPopup = "##expanded_track_preview";
@@ -623,7 +646,7 @@ void DrawExpandedPreview(const Track& track,
         const float canvas_height = ImGui::GetContentRegionAvail().y -
             (interactive ? kToolbarHeight + ImGui::GetStyle().ItemSpacing.y : 0.0F);
         if (canvas_height > 24.0F) {
-            DrawCanvas("##expanded_track_canvas", track, bounds,
+            DrawCanvas("##expanded_track_canvas", track, weather, bounds,
                        ImVec2(width, canvas_height), state);
             if (interactive) DrawCameraToolbar(state, false);
         }
@@ -671,6 +694,8 @@ void DrawConditions(const char* preset, const std::string& wind, float rain_pct,
 void DrawTrackPreview(const Track& track, const Weather& weather,
                       const std::string& wind, TrackPreviewState& state) {
     SyncCameraToGeometry(track, state);
+    // Both canvases read the same phases, even while the modal is open.
+    state.weather_animation.Advance(weather, ImGui::GetIO().DeltaTime);
     const char* preset = WeatherPresetName(weather.preset);
     const ImVec2 header = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
@@ -719,11 +744,11 @@ void DrawTrackPreview(const Track& track, const Weather& weather,
     const float canvas_height = available - kFooterHeight -
         ImGui::GetStyle().ItemSpacing.y - controls_height;
     if (canvas_height > 0.0F) {
-        DrawCanvas("##track_canvas", track, bounds, ImVec2(width, canvas_height), state);
+        DrawCanvas("##track_canvas", track, weather, bounds, ImVec2(width, canvas_height), state);
         if (interactive) DrawCameraToolbar(state, true);
     }
     if (available >= kFooterHeight) {
         DrawConditions(preset, wind, weather.rain_pct, ImVec2(width, kFooterHeight));
     }
-    DrawExpandedPreview(track, bounds, state);
+    DrawExpandedPreview(track, weather, bounds, state);
 }

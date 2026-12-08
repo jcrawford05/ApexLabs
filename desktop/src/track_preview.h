@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <string>
 
+#include "track_preview_weather.h"
+
 struct Track;
 struct Weather;
 
-// Application-owned interaction state shared by the normal and expanded
+// Application-owned interaction and animation state shared by the normal and expanded
 // circuit previews. Fitted scale is deliberately not stored here: it is
 // derived from the current canvas size and multiplied by zoom.
 struct TrackPreviewState {
@@ -18,9 +20,10 @@ struct TrackPreviewState {
     bool expanded = false;
     std::uint64_t geometry_revision = 0;
     bool has_geometry_revision = false;
+    TrackPreviewWeather weather_animation;
 };
 
-// Draw into the current panel, using the caller's preferred wind speed units.
+// The footer uses the caller's preferred wind speed units.
 void DrawTrackPreview(
     const Track& track,
     const Weather& weather,
