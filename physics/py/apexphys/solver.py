@@ -5,14 +5,19 @@ powertrain (C5) and rolling resistance (C6). Axle load transfer and brake bias
 Traction, braking and the cornering limit use the axle loads of C3, the load
 sensitive tire of C4 and the brake bias of C7.
 
-One call solves one lap at a fixed fuel load. Multi-lap runs with tire, fuel
-and brake state carried between laps arrive in phase P4.
+One call of ``solve_lap`` solves one lap at a fixed fuel load. ``solve_run``
+solves ``SolverConfig.laps`` laps one after another, with the fuel burned, the
+tire wear and the track evolution of conditions.py between them (placeholder
+values; the thermal and wear models of Second Tier replace them).
+
+In a wind each step has its own headwind, so the passes take one case per
+step; they share one aero table.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from apexphys import aero, braking, loads, powertrain, tire
+from apexphys import aero, braking, conditions, loads, powertrain, tire
 from apexphys.straight_line import (
     StraightLineCase,
     make_case,
@@ -26,6 +31,7 @@ from apexphys.types import (
     CarParams,
     Environment,
     LapSolution,
+    RunSolution,
     SolverConfig,
     TrackModel,
 )
@@ -41,7 +47,7 @@ CONVERGED_M_S = 1e-9
 
 def normal_load(case: StraightLineCase, v: float) -> float:
     """Total tire load: weight plus downforce."""
-    return case.mass.total_kg * G + aero.downforce(case.aero_table, v)
+    return case.mass.total_kg * G + aero.downforce(case.aero_table, case.air_speed(v))
 
 
 def corner_speed_limit(case: StraightLineCase, curvature: float) -> float:
@@ -58,7 +64,7 @@ def corner_speed_limit(case: StraightLineCase, curvature: float) -> float:
         """Cornering force demanded minus the grip available at speed v."""
         return m * v * v * curvature - loads.grip_capacity(case, v)
 
-    v_high = case.aero_table.v_max_m_s
+    v_high = max(0.0, case.aero_table.v_max_m_s - case.headwind_m_s)
     if excess(v_high) <= 0.0:
         return math.inf
     # Downforce depends on speed (ride height drops), so there is no closed
@@ -135,15 +141,19 @@ def max_deceleration(
 # ------------------------------------------------------------ speed profile
 
 
-def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
-    """Node speeds for a flying lap: corner pass, forward pass, backward pass."""
+def _flying_profile(cases: list[StraightLineCase], grid: TrackGrid) -> list[float]:
+    """Node speeds for a flying lap: corner pass, forward pass, backward pass.
+
+    ``cases[i]`` is the car on step i (node i takes the case of the step it starts).
+    """
     n, ds = grid.n_steps, grid.ds_m
     kappa = grid.step_curvature
-    v_rev_limit = powertrain.gear_speed_limit(case.car, powertrain.gear_count(case.car))
+    car = cases[0].car
+    v_rev_limit = powertrain.gear_speed_limit(car, powertrain.gear_count(car))
 
     # 1. Corner pass.
     limit = [
-        min(v_rev_limit, corner_speed_limit(case, grid.node_curvature(i)))
+        min(v_rev_limit, corner_speed_limit(cases[i], grid.node_curvature(i)))
         for i in range(n)
     ]
     # The lap is periodic, so start where the car is slowest and go round
@@ -157,7 +167,7 @@ def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
         for k in range(n):
             i = (start + k) % n
             j = (i + 1) % n
-            v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], kappa[i], grid.grade(i)) * ds
+            v2 = v[i] * v[i] + 2.0 * max_acceleration(cases[i], v[i], kappa[i], grid.grade(i)) * ds
             v[j] = min(limit[j], math.sqrt(max(0.0, v2)))
         if abs(v[start] - before) <= CONVERGED_M_S:
             break
@@ -169,7 +179,7 @@ def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
         for k in range(n):
             j = (start - k) % n
             i = (j - 1) % n
-            v2 = v[j] * v[j] + 2.0 * max_deceleration(case, v[j], kappa[i], grid.grade(i)) * ds
+            v2 = v[j] * v[j] + 2.0 * max_deceleration(cases[i], v[j], kappa[i], grid.grade(i)) * ds
             v[i] = min(forward[i], math.sqrt(v2))
         if abs(v[start] - before) <= CONVERGED_M_S:
             break
@@ -177,13 +187,13 @@ def _flying_profile(case: StraightLineCase, grid: TrackGrid) -> list[float]:
 
 
 def _standing_profile(
-    case: StraightLineCase, grid: TrackGrid, flying: list[float]
+    cases: list[StraightLineCase], grid: TrackGrid, flying: list[float]
 ) -> list[float]:
     """Node speeds from rest at the start line, never above the flying lap."""
     n, ds = grid.n_steps, grid.ds_m
     v = [0.0]
     for i in range(n):
-        v2 = v[i] * v[i] + 2.0 * max_acceleration(case, v[i], grid.step_curvature[i], grid.grade(i)) * ds
+        v2 = v[i] * v[i] + 2.0 * max_acceleration(cases[i], v[i], grid.step_curvature[i], grid.grade(i)) * ds
         v.append(min(flying[(i + 1) % n], math.sqrt(max(0.0, v2))))
     return v
 
@@ -192,20 +202,24 @@ def _standing_profile(
 
 
 def _build_solution(
-    case: StraightLineCase,
+    cases: list[StraightLineCase],
     track: TrackModel,
     grid: TrackGrid,
     v: list[float],
     standing_start: bool,
+    env: Environment,
+    fuel_kg: float,
 ) -> LapSolution:
-    car, m = case.car, case.mass.total_kg
+    car, m = cases[0].car, cases[0].mass.total_kg
+    cc = cases[0].cal.conditions
     n, ds = grid.n_steps, grid.ds_m
     idle_omega = car.power_unit.torque_curve[0][0]
 
     time = [0.0]
-    a_x, a_y, gears, omega, throttle, brake = [], [], [], [], [], []
+    a_x, a_y, gears, omega, throttle, brake, tire_temp = [], [], [], [], [], [], []
     drive_n, brake_n, resist_n, downforce_n = [], [], [], []
     for i in range(n):
+        case = cases[i]
         v0, v1, kappa = v[i], v[i + 1], grid.step_curvature[i]
         slope = slope_force(case, grid.grade(i))
         a = (v1 * v1 - v0 * v0) / (2.0 * ds)
@@ -238,7 +252,8 @@ def _build_solution(
         gears.append(gear)
         omega.append(max(idle_omega, powertrain.engine_speed(car, v0, gear)))
         resist_n.append(resist)
-        downforce_n.append(aero.downforce(case.aero_table, v0))
+        downforce_n.append(aero.downforce(case.aero_table, case.air_speed(v0)))
+        tire_temp.append(conditions.tire_temperature_k(car.tire, env, cc, a, a_y[-1]))
 
     segment_count = len(track.segments)
     segment_times = [0.0] * segment_count
@@ -266,6 +281,7 @@ def _build_solution(
         engine_omega_rad_s=tuple(omega),
         throttle=tuple(throttle),
         brake=tuple(brake),
+        tire_temp_k=tuple(tire_temp),
         drive_force_n=tuple(drive_n),
         brake_force_n=tuple(brake_n),
         resistance_force_n=tuple(resist_n),
@@ -279,7 +295,51 @@ def _build_solution(
         segment_peak_brake_m_s2=tuple(segment_peak_brake),
         top_speed_m_s=v[top_node],
         top_speed_at_m=top_node * ds,
+        fuel_kg=fuel_kg,
+        grip_factor=cases[0].grip_scale,
     )
+
+
+def step_cases(
+    case: StraightLineCase, grid: TrackGrid, env: Environment
+) -> list[StraightLineCase]:
+    """One case per step: the same car with each step's headwind (conditions.py).
+
+    Without wind or without a track outline every step shares ``case``.
+    """
+    n = grid.n_steps
+    if env.wind_speed_m_s == 0.0 or not grid.step_heading_rad:
+        return [case] * n
+    table = case.aero_table
+    cc = case.cal.conditions
+    return [
+        replace(
+            case,
+            headwind_m_s=conditions.headwind_m_s(env, cc, heading),
+            shared_aero_table=table,
+        )
+        for heading in grid.step_heading_rad
+    ]
+
+
+def _solve_on_grid(
+    car: CarParams,
+    track: TrackModel,
+    grid: TrackGrid,
+    env: Environment,
+    cal: Calibration,
+    fuel_kg: float,
+    standing_start: bool,
+    lap_index: int,
+) -> LapSolution:
+    case = make_case(car, env, cal, fuel_kg, lap_index)
+    cases = step_cases(case, grid, env)
+    flying = _flying_profile(cases, grid)
+    if standing_start:
+        nodes = _standing_profile(cases, grid, flying)
+    else:
+        nodes = flying + [flying[0]]
+    return _build_solution(cases, track, grid, nodes, standing_start, env, fuel_kg)
 
 
 def solve_lap(
@@ -289,15 +349,39 @@ def solve_lap(
     cal: Calibration,
     config: SolverConfig,
 ) -> LapSolution:
-    """Solve one lap. Deterministic: the same inputs always give the same output."""
-    case = make_case(car, env, cal, config.start_fuel_kg)
+    """Solve the first lap of a run (``config.laps`` is ignored).
+
+    Deterministic: the same inputs always give the same output.
+    """
     grid = discretise(track, config.ds_m)
-    flying = _flying_profile(case, grid)
-    if config.standing_start:
-        nodes = _standing_profile(case, grid, flying)
-    else:
-        nodes = flying + [flying[0]]
-    return _build_solution(case, track, grid, nodes, config.standing_start)
+    return _solve_on_grid(
+        car, track, grid, env, cal, config.start_fuel_kg, config.standing_start, 0
+    )
+
+
+def solve_run(
+    car: CarParams,
+    track: TrackModel,
+    env: Environment,
+    cal: Calibration,
+    config: SolverConfig,
+) -> RunSolution:
+    """Solve ``config.laps`` laps one after another (at least one).
+
+    Lap k (from 0) carries the fuel left after k laps, k laps of tire wear and
+    k laps of track evolution. Only lap 0 of a standing-start run starts from rest.
+    """
+    grid = discretise(track, config.ds_m)
+    cc = cal.conditions
+    laps = []
+    for k in range(max(1, config.laps)):
+        fuel = conditions.fuel_after_laps(config.start_fuel_kg, cc, grid.length_m, k)
+        laps.append(
+            _solve_on_grid(
+                car, track, grid, env, cal, fuel, config.standing_start and k == 0, k
+            )
+        )
+    return RunSolution(tuple(laps))
 
 
 # ---------------------------------------------------------------- telemetry
@@ -312,18 +396,19 @@ class Telemetry:
     speed_m_s: tuple[float, ...]
     throttle: tuple[float, ...]
     brake: tuple[float, ...]
+    tire_temp_k: tuple[float, ...]  # placeholder (conditions.py)
 
 
 def resample(solution: LapSolution, spacing_m: float) -> Telemetry:
     """Sample every ``spacing_m`` from the start line (4000 m at 5 m gives 800 points).
 
-    Speed is interpolated between nodes; throttle and brake take the value of
-    the step the sample lies in.
+    Speed is interpolated between nodes; throttle, brake and tire temperature take the
+    value of the step the sample lies in.
     """
     n = len(solution.a_x_m_s2)
     length = solution.ds_m * n
     count = max(1, round(length / spacing_m))
-    distance, speed, throttle, brake = [], [], [], []
+    distance, speed, throttle, brake, tire_temp = [], [], [], [], []
     for k in range(count):
         s = k * spacing_m
         step = min(n - 1, int(s / solution.ds_m))
@@ -333,6 +418,12 @@ def resample(solution: LapSolution, spacing_m: float) -> Telemetry:
         speed.append(v0 + frac * (v1 - v0))
         throttle.append(solution.throttle[step])
         brake.append(solution.brake[step])
+        tire_temp.append(solution.tire_temp_k[step])
     return Telemetry(
-        spacing_m, tuple(distance), tuple(speed), tuple(throttle), tuple(brake)
+        spacing_m,
+        tuple(distance),
+        tuple(speed),
+        tuple(throttle),
+        tuple(brake),
+        tuple(tire_temp),
     )

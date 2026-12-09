@@ -20,7 +20,8 @@ from apexphys.params import (
     load_track,
 )
 from apexphys.readouts import compute_readouts
-from apexphys.solver import solve_lap
+from apexphys import conditions
+from apexphys.solver import solve_run
 from apexphys.straight_line import acceleration_run, make_case
 from apexphys.types import CarParams, Environment, SolverConfig, TrackModel
 
@@ -82,10 +83,29 @@ def _run(args: argparse.Namespace) -> int:
         config = replace(config, start_fuel_kg=args.fuel_kg)
     if args.standing_start:
         config = replace(config, standing_start=True)
+    if args.laps is not None:
+        if args.laps < 1:
+            raise ParamError("--laps must be at least 1")
+        config = replace(config, laps=args.laps)
+    if args.rain_pct is not None:
+        if not 0.0 <= args.rain_pct <= 100.0:
+            raise ParamError("--rain-pct must be between 0 and 100")
+        env = replace(env, rain_frac=units.pct_to_frac(args.rain_pct))
     print(summarize(car, track, env, config))
+    grip = conditions.grip_factor(car, env, data.calibration.conditions)
+    print(f"Track-condition grip factor: x{grip:.3f} (placeholder model)")
 
-    lap = solve_lap(car, track, env, data.calibration, config)
-    print(f"Lap time: {format_lap_time(lap.lap_time_s)}")
+    run = solve_run(car, track, env, data.calibration, config)
+    if len(run.laps) > 1:
+        for k, each in enumerate(run.laps, start=1):
+            print(
+                f"  lap {k:>2}: {format_lap_time(each.lap_time_s)}  "
+                f"fuel {each.fuel_kg:5.1f} kg  grip x{each.grip_factor:.3f}"
+            )
+        print(f"Total: {format_lap_time(run.total_time_s)}, fastest lap {run.fastest_lap_index + 1}")
+    lap = run.fastest_lap
+    label = "Lap time" if len(run.laps) == 1 else "Fastest lap"
+    print(f"{label}: {format_lap_time(lap.lap_time_s)}")
     print("Sectors: " + "  ".join(f"{t:.3f} s" for t in lap.sector_times_s))
     print(
         f"Top speed: {units.ms_to_kmh(lap.top_speed_m_s):.1f} km/h "
@@ -186,12 +206,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    run = commands.add_parser("run", help="solve one lap for a car on a track")
+    run = commands.add_parser("run", help="solve a lap (or --laps laps) for a car on a track")
     run.add_argument("--car", type=Path, required=True, help="car JSON file")
     run.add_argument("--track", type=Path, required=True, help="track JSON file")
     run.add_argument("--ds", type=float, help="solver step in metres (default: 2)")
     run.add_argument("--fuel-kg", type=float, help="fuel on board (default: 30)")
     run.add_argument("--standing-start", action="store_true", help="start from rest")
+    run.add_argument("--laps", type=int, help="laps to run (default: 1)")
+    run.add_argument("--rain-pct", type=float, help="rain intensity 0..100 (default: 0)")
     run.add_argument("--plots", type=Path, help="directory to write the speed trace to")
     run.add_argument(
         "--data",

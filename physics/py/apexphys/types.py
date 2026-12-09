@@ -36,6 +36,11 @@ class TireCompound:
     reference_load_n: float  # F_ref: load per tire at which the friction coefficient is mu_ref
     optimal_pressure_pa: float  # p_opt, cold, absolute
     pressure_loss_per_pa2: float  # k_p: grip lost per Pa^2 away from p_opt
+    # Placeholder track-condition response (conditions.py). The defaults change
+    # nothing, so a compound built without them behaves as before.
+    wet_grip_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # dry, damp, wet
+    optimal_track_temp_k: float = 311.15  # track surface temperature of best grip
+    grip_loss_per_lap: float = 0.0  # wear: fraction of grip lost per lap run
 
 
 @dataclass(frozen=True)
@@ -131,11 +136,45 @@ class RegulationEra:
     rules: dict[str, RegulationRule]
 
 
+GRIP_STATES = ("Green", "Rubbered-in", "Dusty")
+BRAKE_COOLING = ("Closed", "Standard", "Open")
+
+
+@dataclass(frozen=True)
+class ConditionsCalibration:
+    """Placeholder [CAL] numbers for the track-condition effects (conditions.py).
+
+    The defaults change nothing (every factor 1, no fuel burn, no tire
+    temperature response), so the effects only appear when ``calibration.json``
+    supplies them.
+    """
+
+    damp_rain_frac: float = 0.30  # rain intensity that counts as damp
+    wet_rain_frac: float = 0.75  # rain intensity that counts as fully wet
+    standing_water_factor: float = 1.0  # extra grip factor at 100 % rain
+    track_temp_loss_per_k2: float = 0.0  # grip lost per K^2 away from the optimum
+    track_temp_min_factor: float = 1.0  # the track temperature factor never goes below this
+    grip_state_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # per GRIP_STATES
+    roughness_grip_loss: float = 0.0  # grip lost at 100 % roughness
+    roughness_floor_loss: float = 0.0  # floor downforce lost at 100 % roughness
+    evolution_gain_per_lap: float = 0.0  # grip gained per lap already run
+    evolution_max_gain: float = 0.0
+    brake_cooling_drag_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # per BRAKE_COOLING
+    brake_cooling_brake_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    fuel_burn_kg_per_m: float = 0.0
+    wind_from_rad: float = 0.0  # compass direction the wind blows from (0 = north, pi/2 = east)
+    tire_temp_k_per_g: float = 0.0  # tire temperature channel: rise per g above the reference
+    tire_temp_reference_g: float = 0.0
+    tire_temp_track_coupling: float = 0.0  # K of tire per K of track away from its optimum
+    tire_temp_rain_cooling_k: float = 0.0  # K lost at 100 % rain
+
+
 @dataclass(frozen=True)
 class Calibration:
     sea_level_pressure_pa: float
     c_rr0: float  # C6: C_rr = c_rr0 + c_rr2 * v^2
     c_rr2_s2_per_m2: float
+    conditions: ConditionsCalibration = ConditionsCalibration()
 
 
 # ----------------------------------------------------------------------- car
@@ -219,8 +258,6 @@ class TrackModel:
 
 # ------------------------------------------------------- environment and run
 
-GRIP_STATES = ("Green", "Rubbered-in", "Dusty")
-
 
 @dataclass(frozen=True)
 class Environment:
@@ -269,6 +306,7 @@ class LapSolution:
     engine_omega_rad_s: tuple[float, ...]
     throttle: tuple[float, ...]  # 0..1, drive force used / drive force available
     brake: tuple[float, ...]  # 0..1, brake force used / brake force available
+    tire_temp_k: tuple[float, ...]  # placeholder tire temperature (conditions.py)
     drive_force_n: tuple[float, ...]
     brake_force_n: tuple[float, ...]
     resistance_force_n: tuple[float, ...]  # drag + rolling resistance
@@ -284,3 +322,29 @@ class LapSolution:
     segment_peak_brake_m_s2: tuple[float, ...]  # largest deceleration, 0 if none
     top_speed_m_s: float
     top_speed_at_m: float
+    fuel_kg: float = 0.0  # fuel on board for this lap
+    grip_factor: float = 1.0  # track-condition grip factor this lap was solved with
+
+
+@dataclass(frozen=True)
+class RunSolution:
+    """A run of one or more laps (``SolverConfig.laps``), solved one after another.
+
+    Fuel burns, the tires wear and the track evolves between laps; each lap is
+    a quasi-steady-state lap at its starting fuel load. Only the first lap of a
+    standing-start run starts from rest.
+    """
+
+    laps: tuple[LapSolution, ...]
+
+    @property
+    def total_time_s(self) -> float:
+        return sum(lap.lap_time_s for lap in self.laps)
+
+    @property
+    def fastest_lap_index(self) -> int:
+        return min(range(len(self.laps)), key=lambda i: self.laps[i].lap_time_s)
+
+    @property
+    def fastest_lap(self) -> LapSolution:
+        return self.laps[self.fastest_lap_index]
