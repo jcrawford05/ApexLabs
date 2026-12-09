@@ -27,7 +27,7 @@ const char* const kCarSubtitles[] = {
     "Wings, floor & drag",
     "Compound & pressure",
     "Power & gearing",
-    "Mass & ride height",
+    "Mass & ballast",
     "Bias & cooling",
 };
 
@@ -43,6 +43,7 @@ void AerodynamicsPanel(App& app) {
     ui::SectionLabel("FRONT AERO");
     ui::Space(8.0F);
     bool front_wing_focus = false;
+    bool open_help = false;
     ui::SetupSlider(
         "##fw",
         "Front wing angle",
@@ -54,12 +55,16 @@ void AerodynamicsPanel(App& app) {
         "24\xC2\xB0",
         false,
         0.5F,
-        &front_wing_focus);
+        &front_wing_focus,
+        "Higher angle adds front downforce and drag. Improves turn-in and mid-corner grip, but costs top speed on straights.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "front_wing");
     if (front_wing_focus) {
         app.vehicle_viewport.SetFocus(ViewportFocus::FrontWing);
     }
     ui::Space(8.0F);
     bool front_ride_focus = false;
+    open_help = false;
     ui::SetupSlider(
         "##frh",
         "Front ride height",
@@ -71,7 +76,10 @@ void AerodynamicsPanel(App& app) {
         "45 mm",
         false,
         1.0F,
-        &front_ride_focus);
+        &front_ride_focus,
+        "Lower front ride height increases floor load and front grip, but raises the risk of bottoming and makes the car more sensitive over bumps.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "front_ride_height");
     if (front_ride_focus) {
         app.vehicle_viewport.SetFocus(ViewportFocus::FrontRideHeight);
     }
@@ -82,6 +90,7 @@ void AerodynamicsPanel(App& app) {
     ui::SectionLabel("REAR AERO");
     ui::Space(8.0F);
     bool rear_wing_focus = false;
+    open_help = false;
     ui::SetupSlider(
         "##rw",
         "Rear wing angle",
@@ -93,12 +102,16 @@ void AerodynamicsPanel(App& app) {
         "32\xC2\xB0",
         false,
         0.5F,
-        &rear_wing_focus);
+        &rear_wing_focus,
+        "Higher angle adds rear downforce and drag. Helps traction out of corners and high-speed stability, at the expense of top speed.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "rear_wing");
     if (rear_wing_focus) {
         app.vehicle_viewport.SetFocus(ViewportFocus::RearWing);
     }
     ui::Space(8.0F);
     bool rear_ride_focus = false;
+    open_help = false;
     ui::SetupSlider(
         "##rrh",
         "Rear ride height",
@@ -110,7 +123,10 @@ void AerodynamicsPanel(App& app) {
         "100 mm",
         false,
         1.0F,
-        &rear_ride_focus);
+        &rear_ride_focus,
+        "Lower rear ride height loads the diffuser and rear axle. Combined with front ride height it sets rake, which strongly affects aero balance.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "rear_ride_height");
     if (rear_ride_focus) {
         app.vehicle_viewport.SetFocus(ViewportFocus::RearRideHeight);
     }
@@ -142,7 +158,12 @@ void TiresPanel(App& app) {
         18.0F);
 
     BeginGroup("##compound");
-    ui::SectionLabel("COMPOUND");
+    bool open_help = false;
+    ui::SectionLabel(
+        "COMPOUND",
+        "Softer compounds give more grip and warmer temperatures sooner, but wear out faster. Harder compounds last longer with less peak grip.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "tire_compound");
     ui::Space(8.0F);
     for (int i = 0; i < TireCatalogCount(); ++i) {
         if (i) {
@@ -173,6 +194,7 @@ void TiresPanel(App& app) {
     BeginGroup("##pressures");
     ui::SectionLabel("PRESSURES");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##pf",
         "Front pressure",
@@ -183,8 +205,13 @@ void TiresPanel(App& app) {
         "20 psi",
         "26 psi",
         false,
-        0.1F);
+        0.1F,
+        nullptr,
+        "Lower front pressure grows the contact patch for more mechanical grip, but can overheat and feel dull. Higher pressure sharpens response and can reduce grip.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "front_pressure");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##pr",
         "Rear pressure",
@@ -195,7 +222,11 @@ void TiresPanel(App& app) {
         "20 psi",
         "26 psi",
         false,
-        0.1F);
+        0.1F,
+        nullptr,
+        "Lower rear pressure improves traction on exit. Higher pressure can stabilize the rear at speed but may reduce drive out of slow corners.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "rear_pressure");
     EndGroup();
     ui::Space(9.0F);
 
@@ -234,7 +265,12 @@ void PowertrainPanel(App& app) {
         18.0F);
 
     BeginGroup("##map");
-    ui::SectionLabel("POWER MAP");
+    bool open_help = false;
+    ui::SectionLabel(
+        "POWER MAP",
+        "Qualifying uses full power for short runs. Race balances pace and fuel. Save cuts power to protect fuel and the engine.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "power_map");
     ui::Space(8.0F);
     if (PillChoice("##maps", kMaps, 3, &map)) {
         vehicle.power_map = kMaps[map];
@@ -253,6 +289,7 @@ void PowertrainPanel(App& app) {
     BeginGroup("##gearing");
     ui::SectionLabel("GEARING");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##fd",
         "Final drive ratio",
@@ -263,8 +300,13 @@ void PowertrainPanel(App& app) {
         "Long",
         "Short",
         false,
-        0.05F);
+        0.05F,
+        nullptr,
+        "A shorter final drive (higher number) improves acceleration out of corners. A longer drive raises top speed but can feel sluggish on exit.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "final_drive");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##shift",
         "Shift point",
@@ -275,7 +317,11 @@ void PowertrainPanel(App& app) {
         "10,500",
         "15,000",
         false,
-        100.0F);
+        100.0F,
+        nullptr,
+        "Shifting closer to the rev limit keeps the engine in its power band longer. Lower shift points can save the unit and smooth driveability.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "shift_point");
     EndGroup();
     ui::Space(9.0F);
 
@@ -325,6 +371,7 @@ void ChassisPanel(App& app) {
     BeginGroup("##ballast");
     ui::SectionLabel("BALLAST");
     ui::Space(8.0F);
+    bool open_help = false;
     ui::SetupSlider(
         "##ballast",
         "Ballast",
@@ -335,8 +382,13 @@ void ChassisPanel(App& app) {
         "0 kg",
         "20 kg",
         false,
-        1.0F);
+        1.0F,
+        nullptr,
+        "Extra ballast increases total mass, which usually hurts lap time, but lets you place weight where the car needs grip.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "ballast");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##bpos",
         "Ballast position",
@@ -347,7 +399,11 @@ void ChassisPanel(App& app) {
         "Rear",
         "Front",
         false,
-        1.0F);
+        1.0F,
+        nullptr,
+        "Moving ballast forward increases front-end grip and can reduce understeer. Moving it rearward helps traction and rear stability.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "ballast_position");
     EndGroup();
     ui::Space(9.0F);
 
@@ -399,6 +455,7 @@ void BrakesPanel(App& app) {
     BeginGroup("##bias");
     ui::SectionLabel("BRAKE BIAS");
     ui::Space(8.0F);
+    bool open_help = false;
     ui::SetupSlider(
         "##bias",
         "Front bias",
@@ -409,12 +466,21 @@ void BrakesPanel(App& app) {
         "50% (rear)",
         "65% (front)",
         false,
-        0.5F);
+        0.5F,
+        nullptr,
+        "More front bias strengthens front braking but can lock the fronts. Less front bias helps rotation into the corner but can make the rear unstable under braking.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "brake_bias");
     EndGroup();
     ui::Space(9.0F);
 
     BeginGroup("##cooling");
-    ui::SectionLabel("COOLING DUCTS");
+    open_help = false;
+    ui::SectionLabel(
+        "COOLING DUCTS",
+        "More open ducts keep brakes cooler and more consistent, but add drag. Closed ducts cut drag and can overheat the discs on a long heavy-braking lap.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "brake_cooling");
     ui::Space(8.0F);
     if (PillChoice("##cool", kCooling, 3, &cooling)) {
         vehicle.brake_cooling = kCooling[cooling];

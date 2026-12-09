@@ -240,4 +240,10 @@ void RunSimulationAction(App& app) {
     app.RunSimulation();
 }
 
+void ConsumeHelpRequest(App& app, bool open_help, const char* topic) {
+    if (open_help) {
+        app.OpenHelp(topic);
+    }
+}
+
 }  // namespace setup_ui

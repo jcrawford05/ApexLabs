@@ -96,7 +96,11 @@ enum class Face {
     SpaceMedium,
     PlexRegular,
     PlexSemiBold,
+    Lucide,  // icon font (lucide.ttf)
 };
+
+// Lucide "circle-help" (U+E082). UTF-8 for the private-use codepoint.
+inline constexpr const char* kIconCircleHelp = "\xee\x82\x82";
 
 bool LoadFonts(const std::string& font_dir, float pixel_scale);
 ImFont* Font(Face face, float size);
