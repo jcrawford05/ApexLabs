@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from apexphys import powertrain, straight_line, units
+from apexphys import aero, powertrain, straight_line, units
 from apexphys.params import default_solver_config, load_track
 from apexphys.solver import (
     corner_speed_limit,
@@ -15,10 +15,11 @@ from apexphys.solver import (
     resample,
     solve_lap,
 )
+from apexphys.mass import mass_properties
 from apexphys.straight_line import make_case
 from apexphys.types import TrackModel, TrackSegment
 from apexphys.units import G
-from conftest import SAMPLE_TRACK
+from conftest import SAMPLE_TRACK, flat_grip, lumped
 
 MU = 1.65  # Medium compound
 FUEL_KG = 30.0
@@ -33,7 +34,21 @@ def circle(radius_m):
 
 
 def no_aero(car):
-    return replace(car, aero=replace(car.aero, drag_area_m2=0.0, downforce_area_m2=0.0))
+    return replace(flat_grip(car), aero=aero.without_aero(car.aero))
+
+
+def no_transfer(car):
+    """No load transfer, and the brake bias at the static front share of the weight.
+
+    With the centre of gravity at ground level the axle loads stay static, and
+    that bias loads both axles to their limit together, so braking is ``mu g``.
+    """
+    front = mass_properties(car, FUEL_KG).front_fraction
+    return replace(
+        car,
+        chassis=replace(car.chassis, cg_height_m=0.0),
+        setup=replace(car.setup, brake_bias_front=front),
+    )
 
 
 def no_inertia(car):
@@ -61,6 +76,14 @@ def config():
 
 @pytest.fixture(scope="module")
 def case(car, env, cal):
+    # Constant aero coefficients and a constant friction coefficient: the
+    # closed-form checks below need a fixed C_L A and mu.
+    return make_case(flat_grip(lumped(car)), env, cal, FUEL_KG)
+
+
+@pytest.fixture(scope="module")
+def real_case(car, env, cal):
+    """The stock car with its element aero, the one the lap fixture solves."""
     return make_case(car, env, cal, FUEL_KG)
 
 
@@ -91,8 +114,10 @@ def test_corner_limit_with_aero_balances_grip_and_demand(case):
 def test_corner_is_not_grip_limited_when_downforce_outgrows_demand(case):
     # Unlimited when mu * 0.5 * rho * ClA / m >= curvature (Core doc sanity check).
     threshold = MU * 0.5 * case.rho * 2.9 / case.mass.total_kg
+    # Just above the threshold the grip limit is past the speeds the car can
+    # reach, so the solver reports no limit there too; well above, it is finite.
     assert math.isinf(corner_speed_limit(case, 0.99 * threshold))
-    assert math.isfinite(corner_speed_limit(case, 1.01 * threshold))
+    assert math.isfinite(corner_speed_limit(case, 2.0 * threshold))
     assert math.isinf(corner_speed_limit(case, 0.0))
 
 
@@ -127,7 +152,7 @@ def test_friction_ellipse_shares_grip_between_cornering_and_braking(case):
 
 
 def no_downforce_case(case):
-    return replace(case, car=no_aero(case.car))
+    return replace(case, car=no_transfer(no_aero(case.car)))
 
 
 def test_cornering_at_the_limit_leaves_no_grip_for_braking_or_traction(case):
@@ -143,7 +168,7 @@ def test_max_acceleration_on_a_straight_matches_the_straight_line_model(case):
 
 
 def test_braking_without_aero_is_mu_g(car, env, cal):
-    case = make_case(no_inertia(no_aero(car)), env, no_rolling(cal), FUEL_KG)
+    case = make_case(no_transfer(no_aero(car)), env, no_rolling(cal), FUEL_KG)
     for v in (10.0, 50.0, 90.0):
         assert max_deceleration(case, v, 0.0) == pytest.approx(MU * G)
 
@@ -157,7 +182,7 @@ def test_braking_zone_in_a_lap_without_aero_decelerates_at_mu_g(car, env, cal, c
             segment(3, "straight", 100.0),
         ),
     )
-    lap = solve_lap(no_inertia(no_aero(car)), track, env, no_rolling(cal), config)
+    lap = solve_lap(no_transfer(no_aero(car)), track, env, no_rolling(cal), config)
     braking = [i for i in range(len(lap.brake)) if lap.brake[i] > 0.999 and lap.segment[i] == 0]
     assert len(braking) > 20
     for i in braking[1:]:
@@ -204,7 +229,8 @@ def test_flying_lap_is_periodic(lap):
     assert lap.speed_m_s[0] > 50.0
 
 
-def test_demo_lap_never_exceeds_the_corner_or_rev_limits(lap, case, track):
+def test_demo_lap_never_exceeds_the_corner_or_rev_limits(lap, real_case, track):
+    case = real_case
     v_rev = powertrain.gear_speed_limit(case.car, 8)
     for i, v in enumerate(lap.speed_m_s[:-1]):
         seg = track.segments[lap.segment[i]]
@@ -212,14 +238,16 @@ def test_demo_lap_never_exceeds_the_corner_or_rev_limits(lap, case, track):
         assert v <= corner_speed_limit(case, seg.curvature_per_m) + 1e-9
 
 
-def test_slow_corners_are_taken_at_the_grip_limit(lap, case, track):
+def test_slow_corners_are_taken_at_the_grip_limit(lap, real_case, track):
+    case = real_case
     for index, seg in enumerate(track.segments):
         if seg.type == "corner" and seg.radius_m <= 60.0:
             limit = corner_speed_limit(case, seg.curvature_per_m)
             assert lap.segment_min_speed_m_s[index] == pytest.approx(limit, rel=0.01)
 
 
-def test_every_step_is_within_what_the_car_can_do(lap, case):
+def test_every_step_is_within_what_the_car_can_do(lap, real_case):
+    case = real_case
     kappa = [0.0] * len(lap.a_x_m_s2)
     track = load_track(SAMPLE_TRACK)
     for i, seg_index in enumerate(lap.segment):

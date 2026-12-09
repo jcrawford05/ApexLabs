@@ -48,7 +48,7 @@ def mass_properties(car: CarParams, fuel_kg: float) -> MassProperties:
 
     # (mass, position as a fraction of the wheelbase behind the front axle)
     dry_parts = [
-        (chassis.m_base_kg, pos["base"]),
+        (chassis.mass_kg, pos["base"]),
         (driver_kg, pos["driver"]),
         (car.power_unit.mass_kg, pos["engine"]),
         (car.tire.mass_kg, pos["tires"]),

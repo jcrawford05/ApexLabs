@@ -7,14 +7,14 @@ import pytest
 from apexphys import units
 from apexphys.atmosphere import air_density
 from apexphys.straight_line import acceleration_run, make_case, top_speed
+from conftest import lumped
 
 V200 = units.kmh_to_ms(200.0)
 
 
 def with_drag(car, drag_area_m2):
     return replace(
-        car,
-        aero=replace(car.aero, drag_area_m2=drag_area_m2),
+        lumped(car, drag_area_m2=drag_area_m2),
         setup=replace(car.setup, power_map="Qualifying"),
     )
 

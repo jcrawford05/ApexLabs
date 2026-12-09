@@ -61,7 +61,11 @@ int main(int, char**) {
     SDL_GPUDevice* device = SDL_CreateGPUDevice(
         SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
             SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB,
+#ifdef NDEBUG
+        false,  // Release: the D3D12 debug layer is often not installed
+#else
         true,
+#endif
         nullptr);
     if (!device) {
         std::fprintf(stderr, "SDL_CreateGPUDevice failed: %s\n", SDL_GetError());

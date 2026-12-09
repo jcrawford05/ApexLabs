@@ -22,13 +22,13 @@
 14. Farroni, F., Giordano, D., Russo, M., & Timpone, F. (2014). TRT: Thermo Racing Tyre, a physical model to predict the tyre temperature distribution. *Meccanica*, 49(3), 707–723.
 15. Heilmeier, A., Graf, M., & Lienkamp, M. (2018). A race simulation for strategy decisions in circuit motorsports. *IEEE International Conference on Intelligent Transportation Systems (ITSC)*. (Title confirmed via TUM mediaTUM; author list and pages not confirmed. Also relevant: Heilmeier et al. (2020), *Applied Sciences* 10(12):4229, and the 2022 TUM dissertation.)
 16. Horne, W. B., & Dreher, R. C. (1963). *Phenomena of pneumatic tire hydroplaning*. NASA TN D-2056.
-17. FIA. *2026 Formula 1 Regulations, Section C: Technical*, Issue 20 (2026-08-05), Articles C4.1, C4.3, C4.5. https://www.fia.com (the primary source for mass; article numbers and values change between issues)
+17. FIA. *2026 Formula 1 Regulations, Section C: Technical*, Issue 21 (2026-10-19), Articles C4.1, C4.3, C4.5. https://www.fia.com (the primary source for mass; article numbers and values change between issues)
 18. OpenF1 API documentation. https://openf1.org/docs (historical data from 2023 free without authentication; car_data about 3.7 Hz; real-time requires a paid plan).
 19. Picard, A., Davis, R. S., Gläser, M., & Fujii, K. (2008). Revised formula for the density of moist air (CIPM-2007). *Metrologia*, 45.
 20. Alduchov, O. A., & Eskridge, R. E. (1996). Improved Magnus form approximation of saturation vapor pressure. *Journal of Applied Meteorology*, 35.
-21. Red Bull Racing. *Bull's guide to the F1 2026 regulations: technical regulations* (quotes 768 kg; **superseded** by FIA Issue 20, see [17]). https://www.redbullracing.com/int-en/projects/bulls-guide-to-the-f1-2026-regulations/technical-regulations (secondary source)
+21. Red Bull Racing. *Bull's guide to the F1 2026 regulations: technical regulations* (quotes 768 kg; **superseded** by FIA Issue 21, see [17]). https://www.redbullracing.com/int-en/projects/bulls-guide-to-the-f1-2026-regulations/technical-regulations (secondary source)
 22. Wong, J. Y. *Theory of Ground Vehicles*. Wiley.
-23. Speedcafe. *Weight increase for 2025 F1 cars* (quotes 768 kg and an 80 kg driver; **superseded** by FIA Issue 20, see [17]). https://speedcafe.com/weight-increase-for-2025-f1-cars/ (secondary source)
+23. Speedcafe. *Weight increase for 2025 F1 cars* (quotes 768 kg and an 80 kg driver; **superseded** by FIA Issue 21, see [17]). https://speedcafe.com/weight-increase-for-2025-f1-cars/ (secondary source)
 24. Rossi, et al. (2020). A simple mono-dimensional approach for lap time optimisation. *Applied Sciences*, 10(4), 1498. https://www.mdpi.com/2076-3417/10/4/1498 (describes QSS forward/backward integration from apexes; first author spelling from the repository filename).
 25. *Minimum-lap-time optimization and simulation* (survey), *Vehicle System Dynamics* (2021). Authors not confirmed.
 26. Horne, W. B. (1975). *Wet runways*. NASA TM X-72650. (Source of the dynamic hydroplaning speed rule of thumb, about 9 times the square root of tire pressure in psi, speed in knots; the Horne and Dreher 1963 form is about 10.35 times the square root of pressure in psi, speed in mph.)
@@ -57,7 +57,7 @@ Verification pass: 16 Nov 2026. "Confirmed" means a primary or authoritative pag
 | [14] | T1, T2 | Corrected | Authors corrected to Farroni, Giordano, Russo, Timpone; Meccanica 49(3):707–723. Content not read. |
 | [15] | T2, T8 | Partly | Title confirmed; author list and pages not confirmed; fetch of the MDPI 2020 paper was blocked so the degradation form (linear vs cliff) and the fuel-mass sensitivity are **not verified**. |
 | [16] | T8 | Confirmed | NASA TN D-2056 found. Rule of thumb 9√p (knots) from Horne is repeated by NASA-derived pilot material; the 10.35√p (mph) form is the older NASA equation. |
-| [17] | C1, C2, C5, T6 | Confirmed (mass) | FIA Issue 20 gives 724 kg + nominal tyre mass (726 in Qualifying), 82 kg driver reference mass. Wheelbase 3400 mm (C2.3.3). Fuel and energy limit values (C5, C16) were not in the retrieved portion. A forum post says 2026 moves to a 3000 MJ/h energy-flow limit; unverified. |
+| [17] | C1, C2, C5, T6 | Confirmed (mass) | FIA Issue 21 gives 724 kg + nominal tyre mass (726 in Qualifying), 82 kg driver reference mass. Wheelbase 3400 mm (C2.3.3). Fuel and energy limit values (C5, C16) were not in the retrieved portion. A forum post says 2026 moves to a 3000 MJ/h energy-flow limit; unverified. |
 | [18] | Overview: validation plan | Confirmed | Docs state free historical data from 2023 without authentication. |
 | [19] | C2, T7 | Confirmed (existence) | CIPM-2007 paper located. |
 | [20] | C2, T7 | Confirmed | Magnus constants 6.1094, 17.625, 243.04 confirmed. |

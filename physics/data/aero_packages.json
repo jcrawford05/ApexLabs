@@ -1,13 +1,39 @@
 {
   "schema_version": 1,
-  "note": "Lumped values copied from database/data/sample_vehicle.json. downforce_area_m2 is C_L*A with positive = downforce (the sample file stores it as lift_area_m2 = -2.9). Per-element coefficients, the ride-height curve and the floor parameters replace these lumped values in phases P1 and P3.",
+  "note": "Element model of the Low Downforce Package (C2). Every aero_* number is a PLACEHOLDER: values are chosen so the stock car at the reference setup (wings 8 / 12 deg, front ride height 31 mm, rake 0.79 deg, no downforce compression) totals about C_D*A = 1.10 m^2 and C_L*A = 2.9 m^2 with 42 % of the downforce on the front axle, the lumped values in database/data/sample_vehicle.json (drag_area_m2 1.10, lift_area_m2 -2.9, aero_balance_front 0.42). The wing and floor coefficients, the ground-effect gains, the floor stall height and the rake gain are to be calibrated (Track D). Names follow the database's property naming: the unit is the last word. Wing angles and ride heights come from the car setup; the floor has no setting, its downforce follows ride height, rake and the era's floor_cl_scale. Axle ride stiffness is in chassis.json.",
   "aero_packages": [
     {
       "name": "Low Downforce Package",
       "mass_kg": 18.0,
-      "drag_area_m2": 1.10,
-      "downforce_area_m2": 2.9,
-      "balance_front": 0.42
+      "aero_front_wing_area_m2": 0.80,
+      "aero_front_wing_aspect_ratio": 3.0,
+      "aero_front_wing_efficiency": 0.85,
+      "aero_front_wing_cd0": 0.03,
+      "aero_front_wing_zero_lift_angle_deg": -4.0,
+      "aero_front_wing_stall_angle_deg": 20.0,
+      "aero_front_wing_lift_slope_per_rad": 6.283185,
+      "aero_front_wing_ground_effect_gain": 0.5,
+      "aero_front_wing_ref_height_mm": 31.0,
+      "aero_rear_wing_area_m2": 0.90,
+      "aero_rear_wing_aspect_ratio": 3.0,
+      "aero_rear_wing_efficiency": 0.85,
+      "aero_rear_wing_cd0": 0.03,
+      "aero_rear_wing_zero_lift_angle_deg": -4.0,
+      "aero_rear_wing_stall_angle_deg": 25.0,
+      "aero_rear_wing_lift_slope_per_rad": 6.283185,
+      "aero_floor_area_m2": 1.0,
+      "aero_floor_cl_ref": 1.32,
+      "aero_floor_cd0": 0.02,
+      "aero_floor_drag_k": 0.02,
+      "aero_floor_balance_front": 0.45,
+      "aero_floor_ref_height_mm": 31.0,
+      "aero_floor_peak_height_mm": 24.0,
+      "aero_floor_stall_height_mm": 20.0,
+      "aero_floor_collapse_width_mm": 6.0,
+      "aero_floor_ground_effect_gain": 1.2,
+      "aero_floor_ref_rake_deg": 0.792,
+      "aero_floor_rake_gain_per_rad": 6.0,
+      "aero_body_drag_area_m2": 0.81
     }
   ]
 }

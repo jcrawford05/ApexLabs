@@ -29,18 +29,61 @@ class TireCompound:
     name: str
     short_name: str
     mass_kg: float  # nominal mass of the full set of four
-    mu_ref: float
-    t_opt_k: float
+    peak_grip_coeff: float  # database name; the friction coefficient mu_ref of C4
+    optimal_temp_k: float  # database: optimal_temp_c
     wear_rate_per_m: float
+    load_sensitivity: float  # k_ls: fractional grip lost per reference load of extra load
+    reference_load_n: float  # F_ref: load per tire at which the friction coefficient is mu_ref
+    optimal_pressure_pa: float  # p_opt, cold, absolute
+    pressure_loss_per_pa2: float  # k_p: grip lost per Pa^2 away from p_opt
+    # Placeholder track-condition response (conditions.py). The defaults change
+    # nothing, so a compound built without them behaves as before.
+    wet_grip_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # dry, damp, wet
+    optimal_track_temp_k: float = 311.15  # track surface temperature of best grip
+    grip_loss_per_lap: float = 0.0  # wear: fraction of grip lost per lap run
+
+
+@dataclass(frozen=True)
+class Wing:
+    """One wing (C2): a finite wing in free air, with an optional ground effect."""
+
+    area_m2: float  # reference (plan) area A
+    aspect_ratio: float  # AR
+    efficiency: float  # Oswald-type e in the induced drag
+    cd0: float  # profile drag coefficient
+    zero_lift_angle_rad: float  # alpha_0, negative for a cambered wing
+    stall_angle_rad: float  # alpha is clamped here (linear region only)
+    lift_slope_per_rad: float  # 2D slope a_0, 2 pi in thin-airfoil theory
+    ground_effect_gain: float  # CL rises by this fraction per unit of relative height lost
+    ref_height_m: float  # ride height at which the ground effect is 1 (0 = none)
+
+
+@dataclass(frozen=True)
+class Floor:
+    """The underbody (C2): its downforce is an outcome of ride height and rake."""
+
+    area_m2: float
+    cl_ref: float  # C_L at the reference ride height and rake, before the era scale
+    cd0: float
+    drag_k: float  # k_f in C_D = cd0 + k_f * C_L^2
+    aero_balance_front: float  # share of floor downforce on the front axle
+    ref_height_m: float  # front ride height at which the floor curve is 1
+    peak_height_m: float  # below this the floor gains nothing more
+    stall_height_m: float  # below this the floor collapses
+    collapse_width_m: float  # downforce reaches zero this far below stall_height_m
+    ground_effect_gain: float
+    ref_rake_rad: float
+    rake_gain_per_rad: float
 
 
 @dataclass(frozen=True)
 class AeroPackage:
     name: str
     mass_kg: float
-    drag_area_m2: float  # C_D * A
-    downforce_area_m2: float  # C_L * A, positive = downforce
-    balance_front: float  # fraction of downforce on the front axle
+    front_wing: Wing
+    rear_wing: Wing
+    floor: Floor
+    body_drag_area_m2: float  # C_D * A of body, wheels and cooling (no lift)
 
 
 POSITION_PARTS = (
@@ -58,11 +101,13 @@ POSITION_PARTS = (
 @dataclass(frozen=True)
 class Chassis:
     name: str
-    m_base_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
+    mass_kg: float  # chassis, bodywork, suspension, cooling, electronics (C1)
     driver_mass_kg: float  # driver, seat and kit
     wheelbase_m: float
     cg_height_m: float
     tire_radius_m: float
+    front_ride_stiffness_n_per_m: float  # axle spring plus tire, for the ride height drop
+    rear_ride_stiffness_n_per_m: float
     # Longitudinal position of each part, as a fraction of the wheelbase
     # behind the front axle. Keys: POSITION_PARTS.
     position_frac: dict[str, float]
@@ -91,11 +136,45 @@ class RegulationEra:
     rules: dict[str, RegulationRule]
 
 
+GRIP_STATES = ("Green", "Rubbered-in", "Dusty")
+BRAKE_COOLING = ("Closed", "Standard", "Open")
+
+
+@dataclass(frozen=True)
+class ConditionsCalibration:
+    """Placeholder [CAL] numbers for the track-condition effects (conditions.py).
+
+    The defaults change nothing (every factor 1, no fuel burn, no tire
+    temperature response), so the effects only appear when ``calibration.json``
+    supplies them.
+    """
+
+    damp_rain_frac: float = 0.30  # rain intensity that counts as damp
+    wet_rain_frac: float = 0.75  # rain intensity that counts as fully wet
+    standing_water_factor: float = 1.0  # extra grip factor at 100 % rain
+    track_temp_loss_per_k2: float = 0.0  # grip lost per K^2 away from the optimum
+    track_temp_min_factor: float = 1.0  # the track temperature factor never goes below this
+    grip_state_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # per GRIP_STATES
+    roughness_grip_loss: float = 0.0  # grip lost at 100 % roughness
+    roughness_floor_loss: float = 0.0  # floor downforce lost at 100 % roughness
+    evolution_gain_per_lap: float = 0.0  # grip gained per lap already run
+    evolution_max_gain: float = 0.0
+    brake_cooling_drag_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)  # per BRAKE_COOLING
+    brake_cooling_brake_factors: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    fuel_burn_kg_per_m: float = 0.0
+    wind_from_rad: float = 0.0  # compass direction the wind blows from (0 = north, pi/2 = east)
+    tire_temp_k_per_g: float = 0.0  # tire temperature channel: rise per g above the reference
+    tire_temp_reference_g: float = 0.0
+    tire_temp_track_coupling: float = 0.0  # K of tire per K of track away from its optimum
+    tire_temp_rain_cooling_k: float = 0.0  # K lost at 100 % rain
+
+
 @dataclass(frozen=True)
 class Calibration:
     sea_level_pressure_pa: float
     c_rr0: float  # C6: C_rr = c_rr0 + c_rr2 * v^2
     c_rr2_s2_per_m2: float
+    conditions: ConditionsCalibration = ConditionsCalibration()
 
 
 # ----------------------------------------------------------------------- car
@@ -109,7 +188,6 @@ class CarSetup:
     rear_wing_rad: float
     front_ride_height_m: float
     rear_ride_height_m: float
-    floor_setting: float  # 0..1
     pressure_front_pa: float  # cold, gauge
     pressure_rear_pa: float  # cold, gauge
     power_map: str
@@ -158,6 +236,12 @@ class TrackModel:
 
     name: str
     segments: tuple[TrackSegment, ...]
+    # Optional (x, y) outline in metres, evenly spaced, from the start line round
+    # the lap (the closing step back to the start is implied). When present the
+    # solver takes the curvature from it and the segments only name the parts.
+    geometry_m: tuple[tuple[float, float], ...] | None = None
+    # Height in metres of each outline point, when the outline has them.
+    elevation_m: tuple[float, ...] | None = None
 
     @property
     def length_m(self) -> float:
@@ -173,8 +257,6 @@ class TrackModel:
 
 
 # ------------------------------------------------------- environment and run
-
-GRIP_STATES = ("Green", "Rubbered-in", "Dusty")
 
 
 @dataclass(frozen=True)
@@ -224,6 +306,7 @@ class LapSolution:
     engine_omega_rad_s: tuple[float, ...]
     throttle: tuple[float, ...]  # 0..1, drive force used / drive force available
     brake: tuple[float, ...]  # 0..1, brake force used / brake force available
+    tire_temp_k: tuple[float, ...]  # placeholder tire temperature (conditions.py)
     drive_force_n: tuple[float, ...]
     brake_force_n: tuple[float, ...]
     resistance_force_n: tuple[float, ...]  # drag + rolling resistance
@@ -239,3 +322,29 @@ class LapSolution:
     segment_peak_brake_m_s2: tuple[float, ...]  # largest deceleration, 0 if none
     top_speed_m_s: float
     top_speed_at_m: float
+    fuel_kg: float = 0.0  # fuel on board for this lap
+    grip_factor: float = 1.0  # track-condition grip factor this lap was solved with
+
+
+@dataclass(frozen=True)
+class RunSolution:
+    """A run of one or more laps (``SolverConfig.laps``), solved one after another.
+
+    Fuel burns, the tires wear and the track evolves between laps; each lap is
+    a quasi-steady-state lap at its starting fuel load. Only the first lap of a
+    standing-start run starts from rest.
+    """
+
+    laps: tuple[LapSolution, ...]
+
+    @property
+    def total_time_s(self) -> float:
+        return sum(lap.lap_time_s for lap in self.laps)
+
+    @property
+    def fastest_lap_index(self) -> int:
+        return min(range(len(self.laps)), key=lambda i: self.laps[i].lap_time_s)
+
+    @property
+    def fastest_lap(self) -> LapSolution:
+        return self.laps[self.fastest_lap_index]
