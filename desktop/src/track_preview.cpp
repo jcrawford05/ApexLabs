@@ -466,6 +466,7 @@ void DrawCanvas(const char* id, const Track& track, const Weather& weather,
     if (bounds && std::min(size.x, size.y) > 24.0F) {
         annotations = DrawCircuit(draw, track.geometry, *bounds, origin, size, state);
     }
+    state.weather_animation.SetRainCanvasSize(size);
     state.weather_animation.DrawOverlay(draw, origin, size, weather);
     if (annotations) {
         DrawAnnotations(draw, origin, size, *annotations);

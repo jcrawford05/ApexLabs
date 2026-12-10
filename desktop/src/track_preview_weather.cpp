@@ -18,6 +18,9 @@ using namespace theme;
 constexpr int kMaxDrops = 256;
 constexpr double kRainLoopSeconds = 120.0;
 constexpr double kTau = 6.283185307179586;
+constexpr float kRainWrapMargin = 17.0F;
+constexpr float kMaxVisualWindKmh = 40.0F;
+constexpr double kMaxRainSlope = 1.18;  // About 50 degrees from vertical.
 
 struct Drop {
     float x;
@@ -55,6 +58,15 @@ float WindSpeed(const Weather& weather) {
     return std::isfinite(weather.wind_kmh) ? std::max(0.0F, weather.wind_kmh) : 0.0F;
 }
 
+float VisualWindSpeed(const Weather& weather) {
+    return std::min(WindSpeed(weather), kMaxVisualWindKmh);
+}
+
+double RainDriftRate(const Weather& weather, double aspect) {
+    // Horizontal wraps per vertical wrap, before applying a drop's fall rate.
+    return kMaxRainSlope * (VisualWindSpeed(weather) / kMaxVisualWindKmh) / aspect;
+}
+
 bool IsSunny(const Weather& weather, float rain) {
     return weather.preset == WeatherPreset::Dry && rain == 0.0F;
 }
@@ -89,9 +101,14 @@ void DrawCloud(ImDrawList& draw, ImVec2 center) {
     draw.PathStroke(Hex(0x8A9DAE), ImDrawFlags_Closed, 1.15F);
 }
 
-void DrawRain(ImDrawList& draw, ImVec2 origin, ImVec2 size, float intensity, double time) {
-    constexpr float kWrapMargin = 17.0F;
-    constexpr float kSlope = 0.20F;
+void DrawRain(ImDrawList& draw, ImVec2 origin, ImVec2 size, float intensity,
+              double time, double drift, double drift_rate) {
+    const float width = size.x + 2.0F * kRainWrapMargin;
+    const float height = size.y + 2.0F * kRainWrapMargin;
+    // Convert normalized velocity to screen space. Keep the streak length fixed.
+    const float slope = static_cast<float>(drift_rate * width / height);
+    const float unit_y = 1.0F / std::hypot(1.0F, slope);
+    const float unit_x = slope * unit_y;
     const float density = kMaxDrops * intensity;
     // Stay inside the canvas's rounded corners at the outer edges.
     draw.PushClipRect(ImVec2(origin.x + 3, origin.y + 3),
@@ -99,15 +116,16 @@ void DrawRain(ImDrawList& draw, ImVec2 origin, ImVec2 size, float intensity, dou
     const int count = static_cast<int>(std::ceil(density));
     for (int i = 0; i < count; ++i) {
         const Drop& drop = kDrops[i];
-        const float phase = static_cast<float>(
+        const float phase_y = static_cast<float>(
             std::fmod(drop.phase + time * drop.laps / kRainLoopSeconds, 1.0));
-        // Wrap beyond both edges so the whole streak exits before respawning.
-        const float y = phase * (size.y + 2.0F * kWrapMargin) - kWrapMargin;
-        const float x = drop.x * size.x + (y - size.y * 0.5F) * kSlope;
+        const float phase_x = static_cast<float>(std::fmod(drop.x + drift * drop.laps, 1.0));
+        // Each axis wraps independently, outside the clip by more than a streak length.
+        const float x = origin.x + phase_x * width - kRainWrapMargin;
+        const float y = origin.y + phase_y * height - kRainWrapMargin;
         const float weight = std::min(1.0F, density - i);
         const auto alpha = static_cast<std::uint8_t>(std::ceil((53.0F + 22.0F * intensity) * weight));
-        draw.AddLine(ImVec2(origin.x + x - drop.length * kSlope, origin.y + y - drop.length),
-                     ImVec2(origin.x + x, origin.y + y), Hex(0x819EB3, alpha), 1.0F);
+        draw.AddLine(ImVec2(x - drop.length * unit_x, y - drop.length * unit_y),
+                     ImVec2(x, y), Hex(0x819EB3, alpha), 1.0F);
     }
     draw.PopClipRect();
 }
@@ -142,8 +160,21 @@ void TrackPreviewWeather::Advance(const Weather& weather, float delta_seconds) {
     if (!std::isfinite(delta_seconds) || delta_seconds <= 0.0F) return;
     // Limit catch-up after a long stall, keeping normal motion time-based.
     const double dt = std::min(delta_seconds, 0.1F);
+    rain_motion_aspect_ = rain_canvas_aspect_;
     rain_time_ = std::fmod(rain_time_ + dt, kRainLoopSeconds);
-    wind_phase_ = std::fmod(wind_phase_ + dt * std::min(WindSpeed(weather), 40.0F) * 0.03, 1.0);
+    // Integrate wind changes without moving existing drops to new starting positions.
+    rain_drift_ = std::fmod(
+        rain_drift_ + dt * RainDriftRate(weather, rain_motion_aspect_) / kRainLoopSeconds, 1.0);
+    wind_phase_ = std::fmod(wind_phase_ + dt * VisualWindSpeed(weather) * 0.03, 1.0);
+}
+
+void TrackPreviewWeather::SetRainCanvasSize(ImVec2 size) {
+    // The last canvas drawn supplies the aspect for the next frame. Expanded is drawn
+    // last, so it takes precedence while open. Normalized positions survive resizing.
+    if (std::min(size.x, size.y) > 24.0F) {
+        rain_canvas_aspect_ = (size.x + 2.0F * kRainWrapMargin) /
+            (size.y + 2.0F * kRainWrapMargin);
+    }
 }
 
 void TrackPreviewWeather::DrawBackground(ImDrawList& draw, ImVec2 origin, ImVec2 size,
@@ -166,7 +197,10 @@ void TrackPreviewWeather::DrawOverlay(ImDrawList& draw, ImVec2 origin, ImVec2 si
                                       const Weather& weather) const {
     if (std::min(size.x, size.y) <= 24.0F) return;
     const float rain = RainIntensity(weather);
-    if (rain > 0.0F) DrawRain(draw, origin, size, rain, rain_time_);
+    if (rain > 0.0F) {
+        DrawRain(draw, origin, size, rain, rain_time_, rain_drift_,
+                 RainDriftRate(weather, rain_motion_aspect_));
+    }
 
     if (size.y < 54.0F) return;
     if (size.x >= 112.0F) DrawWind(draw, origin, size, WindSpeed(weather), wind_phase_);
