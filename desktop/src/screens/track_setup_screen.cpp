@@ -97,7 +97,12 @@ void CircuitPanel(App& app) {
         ImGui::GetCursorScreenPos(),
         ImVec2(ImGui::GetContentRegionAvail().x, 225.0F));
     ui::Space(9.0F);
-    ui::Text(Face::PlexSemiBold, 9.0F, setup::kMuted, "SELECT CIRCUIT");
+    bool open_help = false;
+    ui::SectionLabel(
+        "SELECT CIRCUIT",
+        "The circuit sets lap length, corner types, and the reference lap the simulation compares against. Pick the layout that matches the run you want to study.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "circuit");
     ui::Space(9.0F);
     // Saved tracks from the database; wraps onto a new line when full.
     std::string pick;
@@ -266,7 +271,12 @@ void WeatherPanel(App& app) {
     ui::Space(9.0F);
 
     ui::BeginCard("##preset", setup::kGroup, setup::kGroupBorder, 9.0F, ImVec2(10, 8));
-    ui::SectionLabel("WEATHER PRESET");
+    bool open_help = false;
+    ui::SectionLabel(
+        "WEATHER PRESET",
+        "Presets fill air, track, humidity, wind, and rain together. Dry favors peak grip and top speed; wet cuts grip and shifts the car toward caution and cooling.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "weather_preset");
     ui::Space(7.0F);
     ui::PillStyle small{9.0F, 6.0F, 6.0F, 9.0F};
     const WeatherPreset presets[] = {
@@ -312,6 +322,7 @@ void WeatherPanel(App& app) {
     ui::BeginCard("##temps", setup::kGroup, setup::kGroupBorder, 9.0F, ImVec2(10, 8));
     ui::SectionLabel("TEMPERATURE");
     ui::Space(7.0F);
+    open_help = false;
     if (ui::SetupSlider(
             "##air",
             "Air temperature",
@@ -322,12 +333,17 @@ void WeatherPanel(App& app) {
             air_lo,
             air_hi,
             true,
-            1.0F)) {
+            1.0F,
+            nullptr,
+            "Higher air temperature can reduce engine and aero density slightly and warm components faster. Cooler air usually helps power and keeps tires from overheating as quickly.",
+            &open_help)) {
         weather.air_c = fahrenheit
             ? (air_display - 32.0F) * 5.0F / 9.0F
             : air_display;
     }
+    ConsumeHelpRequest(app, open_help, "air_temperature");
     ui::Space(7.0F);
+    open_help = false;
     if (ui::SetupSlider(
             "##track",
             "Track temperature",
@@ -338,11 +354,15 @@ void WeatherPanel(App& app) {
             track_lo,
             track_hi,
             true,
-            1.0F)) {
+            1.0F,
+            nullptr,
+            "A hotter track builds tire temperature and grip sooner, but can push compounds over their window. A cold track needs more warm-up and can feel slippery early in a run.",
+            &open_help)) {
         weather.track_c = fahrenheit
             ? (track_display - 32.0F) * 5.0F / 9.0F
             : track_display;
     }
+    ConsumeHelpRequest(app, open_help, "track_temperature");
     ui::EndCard();
     ui::Space(9.0F);
 
@@ -365,6 +385,7 @@ void WeatherPanel(App& app) {
     ui::BeginCard("##atmo", setup::kGroup, setup::kGroupBorder, 9.0F, ImVec2(10, 8));
     ui::SectionLabel("ATMOSPHERE & PRECIPITATION");
     ui::Space(7.0F);
+    open_help = false;
     ui::SetupSlider(
         "##hum",
         "Humidity",
@@ -375,8 +396,13 @@ void WeatherPanel(App& app) {
         "0%",
         "100%",
         true,
-        1.0F);
+        1.0F,
+        nullptr,
+        "Higher humidity often cools less effectively and can change how quickly the track and tires stay wet after rain. Dry air usually helps cooling and evaporation.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "humidity");
     ui::Space(7.0F);
+    open_help = false;
     if (ui::SetupSlider(
             "##wind",
             "Wind speed",
@@ -387,7 +413,10 @@ void WeatherPanel(App& app) {
             "0",
             wind_hi,
             true,
-            1.0F)) {
+            1.0F,
+            nullptr,
+            "Stronger wind changes straight-line speed and stability. Headwinds cut top speed; tailwinds raise it. Gusty conditions also make aero balance feel less consistent.",
+            &open_help)) {
         switch (app.prefs.speed_unit) {
             case SpeedUnit::Mph:
                 weather.wind_kmh = wind_display / 0.621371F;
@@ -400,7 +429,9 @@ void WeatherPanel(App& app) {
                 break;
         }
     }
+    ConsumeHelpRequest(app, open_help, "wind_speed");
     ui::Space(7.0F);
+    open_help = false;
     if (ui::SetupSlider(
             "##rain",
             "Rain intensity",
@@ -411,7 +442,10 @@ void WeatherPanel(App& app) {
             "Dry",
             "Heavy",
             true,
-            1.0F)) {
+            1.0F,
+            nullptr,
+            "More rain lowers grip and raises the chance of standing water. It also pushes the weather preset toward light rain or wet and slows the track from drying out.",
+            &open_help)) {
         if (weather.rain_pct >= 50.0F) {
             weather.preset = WeatherPreset::Wet;
         } else if (weather.rain_pct > 0.0F) {
@@ -422,6 +456,7 @@ void WeatherPanel(App& app) {
             weather.preset = WeatherPreset::Dry;
         }
     }
+    ConsumeHelpRequest(app, open_help, "rain_intensity");
     ui::EndCard();
 }
 
@@ -443,7 +478,12 @@ void SurfacePanel(App& app) {
         18.0F);
 
     BeginGroup("##state");
-    ui::SectionLabel("TRACK STATE");
+    bool open_help = false;
+    ui::SectionLabel(
+        "TRACK STATE",
+        "Green tracks have less rubber and less grip. Rubbered-in is the usual race-day peak. Dusty or dirty lines cut grip and make the car easier to slide.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "track_state");
     ui::Space(8.0F);
     PillChoice("##states", kStates, 3, &surface.grip_state);
     ui::Space(7.0F);
@@ -462,6 +502,7 @@ void SurfacePanel(App& app) {
     BeginGroup("##rough");
     ui::SectionLabel("ROUGHNESS & EVOLUTION");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##roughness",
         "Roughness",
@@ -472,8 +513,19 @@ void SurfacePanel(App& app) {
         "Smooth",
         "Bumpy",
         false,
-        1.0F);
+        1.0F,
+        nullptr,
+        "A bumpier surface unsettles the car, eats tire life, and usually costs lap time. Smoother asphalt lets the suspension and aero work more consistently.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "track_roughness");
     ui::Space(8.0F);
+    open_help = false;
+    ui::SectionLabel(
+        "EVOLUTION",
+        "Evolving tracks gain grip lap by lap as rubber builds. Static keeps grip fixed so each lap is comparable.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "track_evolution");
+    ui::Space(6.0F);
     int evolving = surface.track_evolution ? 1 : 0;
     if (PillChoice("##evo", kEvolution, 2, &evolving)) {
         surface.track_evolution = evolving == 1;
@@ -533,10 +585,32 @@ void SimulationPanel(App& app) {
     ui::SectionLabel("RUN");
     ui::Space(8.0F);
     float laps = static_cast<float>(simulation.laps);
-    if (ui::SetupSlider("##laps", "Laps", &laps, 1.0F, 20.0F, "%.0f", "1", "20", false, 1.0F)) {
+    bool open_help = false;
+    if (ui::SetupSlider(
+            "##laps",
+            "Laps",
+            &laps,
+            1.0F,
+            20.0F,
+            "%.0f",
+            "1",
+            "20",
+            false,
+            1.0F,
+            nullptr,
+            "More laps lengthen the run, raise fuel burn, and let tire and track evolution show up. Short runs are better for quick setup comparisons.",
+            &open_help)) {
         simulation.laps = static_cast<int>(laps);
     }
+    ConsumeHelpRequest(app, open_help, "simulation_laps");
     ui::Space(8.0F);
+    open_help = false;
+    ui::SectionLabel(
+        "START TYPE",
+        "A flying lap starts at speed for pure lap-time comparison. A standing start includes the launch, so traction and first-lap fuel matter more.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "start_type");
+    ui::Space(6.0F);
     PillChoice("##start", kStarts, 2, &simulation.start);
     EndGroup();
     ui::Space(9.0F);
@@ -544,6 +618,7 @@ void SimulationPanel(App& app) {
     BeginGroup("##fuel");
     ui::SectionLabel("FUEL");
     ui::Space(8.0F);
+    open_help = false;
     ui::SetupSlider(
         "##fuelkg",
         "Starting fuel",
@@ -554,7 +629,11 @@ void SimulationPanel(App& app) {
         "5 kg",
         "110 kg",
         false,
-        1.0F);
+        1.0F,
+        nullptr,
+        "More starting fuel adds mass, which usually slows the car and changes brake and tire loads. Less fuel is faster early, but may not cover a longer run.",
+        &open_help);
+    ConsumeHelpRequest(app, open_help, "starting_fuel");
     EndGroup();
     ui::Space(9.0F);
 

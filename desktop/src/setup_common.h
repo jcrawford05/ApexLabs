@@ -51,4 +51,7 @@ void DrawPrevNextFooter(
 float SetupColumnWidth(float design_width, float available);
 void RunSimulationAction(App& app);
 
+// If a tip requested the Help screen, store the topic and navigate there.
+void ConsumeHelpRequest(App& app, bool open_help, const char* topic);
+
 }  // namespace setup_ui

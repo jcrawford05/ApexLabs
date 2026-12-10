@@ -84,6 +84,7 @@ add_executable(apex_lab_desktop
   src/sample_model.cpp
   src/screens/car_setup_screen.cpp
   src/screens/compare_screen.cpp
+  src/screens/help_screen.cpp
   src/screens/import_export_screen.cpp
   src/screens/results_screen.cpp
   src/screens/settings_screen.cpp
