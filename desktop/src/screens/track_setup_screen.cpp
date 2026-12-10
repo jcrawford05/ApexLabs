@@ -4,11 +4,13 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "app.h"
 #include "imgui.h"
 #include "setup_common.h"
 #include "theme.h"
+#include "track_map.h"
 #include "track_preview.h"
 #include "widgets.h"
 
@@ -30,6 +32,53 @@ const char* const kTrackSubtitles[] = {
     "Laps, start & fuel",
 };
 
+void DrawMiniMap(const Track& track, ImVec2 position, ImVec2 size) {
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    const ImVec2 end(position.x + size.x, position.y + size.y);
+    draw_list->AddRectFilled(position, end, setup::kMap, 9.0F);
+    draw_list->PushClipRect(position, end, true);
+    for (float x = 19.0F; x < size.x; x += 50.0F) {
+        draw_list->AddRectFilled(
+            ImVec2(position.x + x, position.y),
+            ImVec2(position.x + x + 1.0F, end.y),
+            setup::kMapGrid);
+    }
+    for (float y = 24.0F; y < size.y; y += 50.0F) {
+        draw_list->AddRectFilled(
+            ImVec2(position.x, position.y + y),
+            ImVec2(end.x, position.y + y + 1.0F),
+            setup::kMapGrid);
+    }
+
+    const TrackGeometry& geometry = GeometryFor(track);
+    if (!geometry.sections.empty()) {
+        const MapTransform transform = FitTrack(geometry, position, size, 18.0F);
+        for (int pass = 0; pass < 2; ++pass) {
+            for (const auto& section : geometry.sections) {
+                std::vector<ImVec2> points;
+                points.reserve(section.size());
+                for (ImVec2 vertex : section) {
+                    points.push_back(transform(vertex));
+                }
+                draw_list->AddPolyline(
+                    points.data(),
+                    static_cast<int>(points.size()),
+                    pass == 0 ? Hex(0xE10600, 50) : kRed,
+                    0,
+                    pass == 0 ? 8.0F : 3.5F);
+            }
+        }
+        draw_list->AddLine(
+            transform(geometry.start_finish[0]),
+            transform(geometry.start_finish[1]),
+            kWhite,
+            2.0F);
+    }
+    draw_list->PopClipRect();
+    draw_list->AddRect(position, end, setup::kSummaryBorder, 9.0F);
+    ImGui::Dummy(size);
+}
+
 bool CircuitCard(const char* id, const std::string& name, double length_m, bool selected) {
     char length[32];
     std::snprintf(length, sizeof(length), "%.3f km", length_m / 1000.0);
@@ -38,6 +87,7 @@ bool CircuitCard(const char* id, const std::string& name, double length_m, bool 
 }
 
 void CircuitPanel(App& app) {
+    const Track& track = app.track;
     PanelHeader(
         "Circuit",
         "Select a circuit and inspect its characteristics.",
@@ -56,22 +106,18 @@ void CircuitPanel(App& app) {
         &open_help);
     ConsumeHelpRequest(app, open_help, "circuit");
     ui::Space(9.0F);
-    // Saved tracks from the database; wraps onto a new line when full.
-    std::string pick;
-    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    bool first = true;
+    // Saved tracks from the database.
     if (app.saved_courses.empty()) {
-        CircuitCard("##current", app.track.name, app.track.LengthM(), true);
+        CircuitCard("##current", track.name, track.LengthM(), true);
     }
     for (const apex::db::CourseRow& course : app.saved_courses) {
         const std::string id = "##course" + std::to_string(course.id);
-        if (CircuitCard(id.c_str(), course.name, course.length_m, course.name == app.track.name)) {
+        if (CircuitCard(id.c_str(), course.name, course.length_m, course.name == track.name)) {
             app.SelectTrack(course.name);
         }
     }
     ui::Space(9.0F);
 
-    const Track& track = app.track;
     BeginGroup("##trackstats");
     ui::SectionLabel("CIRCUIT PROFILE");
     ui::Space(8.0F);
