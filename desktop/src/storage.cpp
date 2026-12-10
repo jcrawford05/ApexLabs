@@ -93,7 +93,7 @@ json VehicleToJson(const Vehicle& v, const std::string& regulation) {
              {"rear_wing_angle_deg", v.rear_wing_deg},
              {"front_ride_height_mm", v.front_ride_height_mm},
              {"rear_ride_height_mm", v.rear_ride_height_mm},
-             {"floor_load_pct", v.floor_load_pct},
+             {"floor_load_pct", v.FloorLoadPct()},
              {"ballast_kg", v.ballast_kg},
              {"ballast_front_pct", v.ballast_front_pct},
              {"tire_pressure_front_psi", v.pressure_front_psi},
@@ -138,7 +138,7 @@ Vehicle VehicleFromJson(const json& car) {
     v.rear_wing_deg = Num(setup, "rear_wing_angle_deg", v.rear_wing_deg);
     v.front_ride_height_mm = Num(setup, "front_ride_height_mm", v.front_ride_height_mm);
     v.rear_ride_height_mm = Num(setup, "rear_ride_height_mm", v.rear_ride_height_mm);
-    v.floor_load_pct = Num(setup, "floor_load_pct", v.floor_load_pct);
+    // floor_load_pct is derived from wings / ride heights; ignore any stored value.
     v.ballast_kg = Num(setup, "ballast_kg", v.ballast_kg);
     v.ballast_front_pct = Num(setup, "ballast_front_pct", v.ballast_front_pct);
     v.pressure_front_psi = Num(setup, "tire_pressure_front_psi", v.pressure_front_psi);

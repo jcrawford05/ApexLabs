@@ -62,6 +62,12 @@ void IconWeather(
 void IconClose(ImDrawList* draw_list, ImVec2 center, float size, ImU32 color);
 void IconChevronDown(
     ImDrawList* draw_list, ImVec2 center, float size, ImU32 color);
+// Draws Lucide circle-help centered in a square of `size` CSS pixels.
+void IconHelpCircle(
+    ImDrawList* draw_list,
+    ImVec2 top_left,
+    float size,
+    ImU32 color);
 
 struct PillStyle {
     float pad_x = 10.0F;
@@ -93,8 +99,16 @@ bool SetupSlider(
     const char* max_label,
     bool compact = false,
     float step = 0.0F,
-    bool* out_interacted = nullptr);
-void SectionLabel(const char* text);
+    bool* out_interacted = nullptr,
+    const char* tip = nullptr,
+    bool* out_open_help = nullptr);
+void SectionLabel(
+    const char* text,
+    const char* tip = nullptr,
+    bool* out_open_help = nullptr);
+
+// Circle "?" control. Hover shows `tip`; clicking "Open Help" returns true.
+bool HelpTip(const char* id, const char* tip);
 bool BigRedButton(const char* id, const char* label, ImVec2 size);
 bool BigOutlineButton(const char* id, const char* label, ImVec2 size);
 

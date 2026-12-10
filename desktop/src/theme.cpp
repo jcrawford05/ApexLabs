@@ -20,6 +20,7 @@ constexpr FontFile kFiles[] = {
     {Face::SpaceMedium, "SpaceGrotesk-Medium.ttf", 1.276F},
     {Face::PlexRegular, "IBMPlexSans-Regular.ttf", 1.3F},
     {Face::PlexSemiBold, "IBMPlexSans-SemiBold.ttf", 1.3F},
+    {Face::Lucide, "lucide.ttf", 1.0F},
 };
 
 const std::map<Face, std::vector<float>> kSizes = {
@@ -27,6 +28,8 @@ const std::map<Face, std::vector<float>> kSizes = {
     {Face::SpaceMedium, {18}},
     {Face::PlexRegular, {8, 9, 10, 11, 12, 13, 14}},
     {Face::PlexSemiBold, {9, 10, 11, 12, 13, 14, 16, 18, 20}},
+    // Icon sizes used by tip controls (and room to grow).
+    {Face::Lucide, {12, 14, 16}},
 };
 
 std::map<std::pair<Face, int>, ImFont*> g_fonts;
@@ -62,21 +65,28 @@ bool LoadFonts(const std::string& font_dir, float pixel_scale) {
         0x2212, 0x2212,  // −
         0,
     };
+    // Lucide private-use icons we ship UI for (circle-help = U+E082).
+    static const ImWchar kLucideRanges[] = {
+        0xE082, 0xE082,
+        0,
+    };
 
     bool ok = true;
     for (const FontFile& font_file : kFiles) {
         const std::string path = font_dir + "/" + font_file.file;
+        const bool is_lucide = font_file.face == Face::Lucide;
         for (float size : kSizes.at(font_file.face)) {
             ImFontConfig config;
-            config.OversampleH = 3;
+            config.OversampleH = is_lucide ? 1 : 3;
             config.OversampleV = 1;
-            config.PixelSnapH = false;
+            config.PixelSnapH = is_lucide;
+            config.GlyphMinAdvanceX = is_lucide ? size * pixel_scale : 0.0F;
             std::snprintf(config.Name, sizeof(config.Name), "%s %.0fpx", font_file.file, size);
             ImFont* font = io.Fonts->AddFontFromFileTTF(
                 path.c_str(),
                 size * font_file.line_ratio * pixel_scale,
                 &config,
-                kRanges);
+                is_lucide ? kLucideRanges : kRanges);
             if (!font) {
                 std::fprintf(stderr, "Could not load font %s\n", path.c_str());
                 ok = false;

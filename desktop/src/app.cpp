@@ -250,6 +250,9 @@ void App::Frame() {
         case Screen::Settings:
             DrawSettingsScreen(*this);
             break;
+        case Screen::Help:
+            DrawHelpScreen(*this);
+            break;
     }
     ImGui::End();
 
@@ -309,6 +312,11 @@ void App::GoTo(Screen destination) {
         open_section = -1;
     }
     screen = destination;
+}
+
+void App::OpenHelp(const char* topic) {
+    help_topic = topic ? topic : "";
+    GoTo(Screen::Help);
 }
 
 void App::ShowToast(const std::string& text, double seconds) {
@@ -393,6 +401,7 @@ void DrawTopNav(App& app, const char* right_label) {
         {"Import / Export", Screen::ImportExport},
         {"Comparison", Screen::Compare},
         {"Settings", Screen::Settings},
+        {"Help", Screen::Help},
     };
     constexpr int kTabCount = static_cast<int>(sizeof(tabs) / sizeof(tabs[0]));
 

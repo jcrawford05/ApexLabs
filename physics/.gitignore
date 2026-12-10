@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 py/.cache/
 plots/
+.DS_Store
 
 # Python tooling output (coverage, type checking, linting, packaging)
 *.pyc

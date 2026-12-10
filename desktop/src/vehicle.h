@@ -29,7 +29,6 @@ struct Vehicle {
     float front_wing_deg = 8.0F;
     float rear_wing_deg = 12.0F;
     float front_ride_height_mm = 31.0F;
-    float floor_load_pct = 62.0F;
     float drag_area_m2 = 1.10F;
     std::string aero_name = "Low Downforce Package";
 
@@ -65,6 +64,9 @@ struct Vehicle {
     float brakes_mass_kg = 40.0F;
 
     float TotalMassKg() const;
+    // Derived from wing angles and ride heights (placeholder until the
+    // physics model owns this).
+    float FloorLoadPct() const;
     const TireCompound& SelectedTire() const;
     const char* DragTendency() const;
     const char* AeroBias() const;

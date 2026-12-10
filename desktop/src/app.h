@@ -28,6 +28,7 @@ enum class Screen {
     ImportExport,
     Compare,
     Settings,
+    Help,
 };
 
 enum class CarPanel {
@@ -163,8 +164,12 @@ struct App {
     void Frame();
     void RenderViewport(SDL_GPUCommandBuffer* command_buffer);
     void GoTo(Screen destination);
+    void OpenHelp(const char* topic = nullptr);
     void ShowToast(const std::string& text, double seconds = 3.0);
     void SaveSetup();
+
+    // Topic key for the Help screen (set by OpenHelp / tip "Open Help").
+    std::string help_topic;
 
     // ---- Storage ----
     bool OpenDatabase();               // opens prefs.database_path
@@ -201,4 +206,5 @@ void DrawResultsScreen(App& app);
 void DrawImportExportScreen(App& app);
 void DrawCompareScreen(App& app);
 void DrawSettingsScreen(App& app);
+void DrawHelpScreen(App& app);
 void DrawTopNav(App& app, const char* right_label);

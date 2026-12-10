@@ -343,6 +343,113 @@ void IconChevronDown(
         color);
 }
 
+void IconHelpCircle(
+    ImDrawList* draw_list,
+    ImVec2 top_left,
+    float size,
+    ImU32 color) {
+    ImFont* font = theme::Font(Face::Lucide, size);
+    const float line_height = theme::LineHeight(Face::Lucide, size);
+    const ImVec2 glyph_size =
+        font->CalcTextSizeA(line_height, FLT_MAX, 0.0F, theme::kIconCircleHelp);
+    draw_list->AddText(
+        font,
+        line_height,
+        ImVec2(
+            top_left.x + (size - glyph_size.x) * 0.5F,
+            top_left.y + (size - glyph_size.y) * 0.5F),
+        color,
+        theme::kIconCircleHelp);
+}
+
+bool HelpTip(const char* id, const char* tip) {
+    if (!tip || tip[0] == '\0') {
+        return false;
+    }
+
+    constexpr float kIconSize = 14.0F;
+    ImGui::PushID(id);
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    bool hovered = false;
+    HitArea("##icon", ImVec2(kIconSize, kIconSize), &hovered);
+    SetHandCursorIfHovered();
+
+    IconHelpCircle(
+        DrawList(),
+        position,
+        kIconSize,
+        hovered ? theme::kRed : theme::setup::kMuted2);
+
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID open_id = ImGui::GetID("tip_open");
+    bool open = storage->GetBool(open_id, false) || hovered;
+
+    bool open_help = false;
+    if (open) {
+        constexpr float kTipWidth = 248.0F;
+        ImGui::SetNextWindowPos(
+            ImVec2(position.x, position.y + kIconSize + 6.0F),
+            ImGuiCond_Always);
+        ImGui::SetNextWindowSizeConstraints(
+            ImVec2(kTipWidth, 0.0F),
+            ImVec2(kTipWidth, FLT_MAX));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0F);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0F, 10.0F));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0F);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::Hex(0x1B1D22));
+        ImGui::PushStyleColor(ImGuiCol_Border, theme::Hex(0x3A3F48));
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::Hex(0xE8EAED));
+        if (ImGui::Begin(
+                "##helptip",
+                nullptr,
+                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                    ImGuiWindowFlags_AlwaysAutoResize |
+                    ImGuiWindowFlags_NoFocusOnAppearing)) {
+            const bool tip_hovered = ImGui::IsWindowHovered(
+                ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            open = hovered || tip_hovered;
+
+            TextWrapped(
+                Face::PlexRegular,
+                11.0F,
+                theme::Hex(0xD5D8DE),
+                tip,
+                kTipWidth - 24.0F);
+            Space(8.0F);
+
+            const char* link = "Open Help";
+            const ImVec2 link_size = TextSize(Face::PlexSemiBold, 12.0F, link);
+            bool link_hovered = false;
+            if (HitArea(
+                    "##open_help",
+                    ImVec2(link_size.x + 4.0F, link_size.y + 4.0F),
+                    &link_hovered)) {
+                open_help = true;
+                open = false;
+            }
+            SetHandCursorIfHovered();
+            {
+                const ImVec2 link_pos = ImGui::GetItemRectMin();
+                TextAt(
+                    DrawList(),
+                    ImVec2(link_pos.x + 2.0F, link_pos.y + 2.0F),
+                    Face::PlexSemiBold,
+                    12.0F,
+                    link_hovered ? theme::kRed : theme::Hex(0x9AA3B2),
+                    link);
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(3);
+    }
+
+    storage->SetBool(open_id, open && !open_help);
+    ImGui::PopID();
+    return open_help;
+}
+
 bool Pill(
     const char* id,
     const char* label,
@@ -457,7 +564,9 @@ bool SetupSlider(
     const char* max_label,
     bool compact,
     float step,
-    bool* out_interacted) {
+    bool* out_interacted,
+    const char* tip,
+    bool* out_open_help) {
     const float label_size = compact ? 10.0F : 11.0F;
     const float bar_height = compact ? 5.0F : 6.0F;
     const float gap = compact ? 4.0F : 5.0F;
@@ -466,15 +575,52 @@ bool SetupSlider(
 
     char buffer[48];
     std::snprintf(buffer, sizeof(buffer), value_fmt, *value);
-    KeyValue(
-        label,
-        buffer,
-        theme::setup::kValue,
-        Face::PlexRegular,
-        label_size,
-        Face::PlexSemiBold,
-        label_size,
-        theme::setup::kLabel);
+
+    ImGui::PushID(id);
+    if (tip && tip[0] != '\0') {
+        constexpr float kTipIcon = 14.0F;
+        const ImVec2 key_size_px = TextSize(Face::PlexRegular, label_size, label);
+        const ImVec2 value_size_px =
+            TextSize(Face::PlexSemiBold, label_size, buffer);
+        const float height =
+            std::max(key_size_px.y, std::max(value_size_px.y, kTipIcon));
+        const ImVec2 position = ImGui::GetCursorScreenPos();
+        TextAt(
+            DrawList(),
+            ImVec2(position.x, position.y + (height - key_size_px.y) * 0.5F),
+            Face::PlexRegular,
+            label_size,
+            theme::setup::kLabel,
+            label);
+        ImGui::SetCursorScreenPos(ImVec2(
+            position.x + key_size_px.x + 6.0F,
+            position.y + (height - kTipIcon) * 0.5F));
+        const bool open_help = HelpTip("##tip", tip);
+        if (out_open_help && open_help) {
+            *out_open_help = true;
+        }
+        TextAt(
+            DrawList(),
+            ImVec2(
+                position.x + width - value_size_px.x,
+                position.y + (height - value_size_px.y) * 0.5F),
+            Face::PlexSemiBold,
+            label_size,
+            theme::setup::kValue,
+            buffer);
+        ImGui::SetCursorScreenPos(position);
+        ImGui::Dummy(ImVec2(width, height));
+    } else {
+        KeyValue(
+            label,
+            buffer,
+            theme::setup::kValue,
+            Face::PlexRegular,
+            label_size,
+            Face::PlexSemiBold,
+            label_size,
+            theme::setup::kLabel);
+    }
     Space(gap);
 
     // Hit target is centered on the visible track (not the labels beneath it).
@@ -482,13 +628,11 @@ bool SetupSlider(
     ImGui::SetCursorScreenPos(ImVec2(bar.x, bar.y - hit_pad));
     bool hovered = false;
     bool held = false;
-    ImGui::PushID(id);
     HitArea(
         "##bar",
         ImVec2(width, bar_height + hit_pad * 2.0F),
         &hovered,
         &held);
-    ImGui::PopID();
     if (out_interacted) {
         *out_interacted = hovered || held;
     }
@@ -553,11 +697,36 @@ bool SetupSlider(
         theme::setup::kRange,
         max_label);
     ImGui::Dummy(ImVec2(width, max_size.y));
+    ImGui::PopID();
     return changed;
 }
 
-void SectionLabel(const char* text) {
-    Text(Face::PlexSemiBold, 9.0F, theme::setup::kMuted2, text);
+void SectionLabel(const char* text, const char* tip, bool* out_open_help) {
+    constexpr float kTipIcon = 14.0F;
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const ImVec2 text_size = TextSize(Face::PlexSemiBold, 9.0F, text);
+    const float height = std::max(text_size.y, tip ? kTipIcon : text_size.y);
+    TextAt(
+        DrawList(),
+        ImVec2(position.x, position.y + (height - text_size.y) * 0.5F),
+        Face::PlexSemiBold,
+        9.0F,
+        theme::setup::kMuted2,
+        text);
+    if (tip && tip[0] != '\0') {
+        ImGui::SetCursorScreenPos(ImVec2(
+            position.x + text_size.x + 6.0F,
+            position.y + (height - kTipIcon) * 0.5F));
+        ImGui::PushID(text);
+        const bool open_help = HelpTip("##section_tip", tip);
+        ImGui::PopID();
+        if (out_open_help && open_help) {
+            *out_open_help = true;
+        }
+    }
+    ImGui::SetCursorScreenPos(position);
+    ImGui::Dummy(ImVec2(width, height));
 }
 
 bool BigRedButton(const char* id, const char* label, ImVec2 size) {
