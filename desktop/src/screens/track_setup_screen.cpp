@@ -361,6 +361,59 @@ void WeatherPanel(App& app) {
     ui::EndCard();
 }
 
+void DevelopmentStatusHeader(
+    const char* title,
+    const char* description,
+    const char* track_state = nullptr) {
+    constexpr char kStatus[] = "In Progress";
+    constexpr float kTitleSize = 18.0F;
+    constexpr float kGap = 10.0F;
+    constexpr ui::PillStyle kTrackStateStyle{};
+    const float title_width = ui::TextSize(Face::SpaceBold, kTitleSize, title).x;
+    const float badge_width = ui::TextSize(Face::PlexSemiBold, 10.0F, kStatus).x + 14.0F;
+    const float state_width = track_state
+        ? ui::TextSize(Face::PlexSemiBold, kTrackStateStyle.font_size, track_state).x
+            + 2.0F * kTrackStateStyle.pad_x + 2.0F
+        : 0.0F;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float title_badge_width = title_width + kGap + badge_width;
+
+    ui::Text(Face::SpaceBold, kTitleSize, setup::kTitle, title);
+    if (title_badge_width <= width) {
+        ImGui::SameLine(0.0F, kGap);
+    }
+    ui::Badge(kStatus, theme::app::kNeutral);
+    if (track_state) {
+        if (title_badge_width + kGap + state_width <= width) {
+            ImGui::SameLine(0.0F, kGap);
+        }
+        ui::Pill("##headerpill", track_state, true, kTrackStateStyle);
+    }
+
+    ui::TextWrapped(Face::PlexRegular, 9.0F, setup::kMuted, description);
+    ui::Space(9.0F);
+    BeginGroup("##development", true);
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float heading_height = LineHeight(Face::PlexSemiBold, 10.0F);
+    ui::StatusDot(
+        ImGui::GetWindowDrawList(),
+        ImVec2(position.x + 3.0F, position.y + heading_height * 0.5F),
+        3.0F,
+        theme::app::kNeutral);
+    ImGui::Dummy(ImVec2(6.0F, heading_height));
+    ImGui::SameLine(0.0F, 6.0F);
+    ui::Text(Face::PlexSemiBold, 10.0F, setup::kLabel, "Under development");
+    ui::Space(3.0F);
+    ui::TextWrapped(
+        Face::PlexRegular,
+        10.0F,
+        setup::kLabel,
+        "These settings are available for experimentation but aren’t connected to "
+        "the desktop simulation yet. They don’t affect simulation results.");
+    EndGroup();
+    ui::Space(9.0F);
+}
+
 void SurfacePanel(App& app) {
     SurfaceSettings& surface = app.surface;
     static const char* const kStates[] = {"Green", "Rubbered-in", "Dusty"};
@@ -372,11 +425,10 @@ void SurfacePanel(App& app) {
         "DUSTY",
     };
     char buffer[64];
-    PanelHeader(
+    DevelopmentStatusHeader(
         "Surface",
         "Set how much grip the track offers.",
-        kStatePills[surface.grip_state],
-        18.0F);
+        kStatePills[surface.grip_state]);
 
     BeginGroup("##state");
     ui::SectionLabel("TRACK STATE");
@@ -459,11 +511,7 @@ void SimulationPanel(App& app) {
     static const char* const kSteps[] = {"1 ms", "5 ms", "10 ms"};
     static const float kSecondsPerLap[] = {9.0F, 2.5F, 1.4F};
     char buffer[64];
-    PanelHeader(
-        "Simulation",
-        "Choose how many laps to run and how they start.",
-        nullptr,
-        18.0F);
+    DevelopmentStatusHeader("Simulation", "Choose how many laps to run and how they start.");
 
     BeginGroup("##laps");
     ui::SectionLabel("RUN");

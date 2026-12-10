@@ -1,6 +1,7 @@
 #include "track_preview.h"
 
-#include <algorithm>#include <array>
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
