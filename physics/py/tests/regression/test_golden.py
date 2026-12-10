@@ -44,7 +44,14 @@ def assert_matches(actual, expected, where):
 
 @pytest.mark.parametrize(
     "name",
-    ["functions.json", "demo_circuit_flying.json", "demo_circuit_standing.json"],
+    [
+        "functions.json",
+        "conditions.json",
+        "demo_circuit_flying.json",
+        "demo_circuit_standing.json",
+        "demo_circuit_conditions_run.json",
+        "monza_outline_wind.json",
+    ],
 )
 def test_golden_file_matches_the_current_model(generated, name):
     path = make_golden.GOLDEN_DIR / name

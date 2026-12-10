@@ -17,7 +17,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from apexphys import __version__, loads, powertrain, solver, straight_line, tire
+from apexphys import __version__, conditions, loads, powertrain, solver, straight_line, tire, units
 from apexphys.atmosphere import air_density
 from apexphys.mass import mass_properties
 from apexphys.params import (
@@ -32,6 +32,9 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 GOLDEN_DIR = REPO_ROOT / "physics" / "golden"
 CAR = "database/data/sample_vehicle.json"
 TRACK = "database/data/sample_track.json"
+# A track with a GPS outline, for the wind (the sample track has none).
+OUTLINE_TRACK = "physics/py/tests/fixtures/openf1/monza_track.json"
+COMPOUNDS = ("Soft Compound", "Medium Compound", "Hard Compound")
 
 SPEEDS = (0.0, 5.0, 20.0, 40.0, 60.0, 80.0, 94.0)
 CURVATURES = (0.0, 1.0 / 400.0, 1.0 / 180.0, 1.0 / 60.0, 1.0 / 25.0)
@@ -42,8 +45,8 @@ def _finite(value: float):
     return None if math.isinf(value) else value
 
 
-def _header(env, fuel_kg: float) -> dict:
-    return {
+def _header(env, fuel_kg: float, car_changes: dict | None = None) -> dict:
+    header = {
         "schema_version": 1,
         "generator": f"apexphys {__version__}",
         "car": CAR,
@@ -52,8 +55,17 @@ def _header(env, fuel_kg: float) -> dict:
             "air_temp_k": env.air_temp_k,
             "relative_humidity": env.relative_humidity,
             "sea_level_pressure_pa": env.sea_level_pressure_pa,
+            "track_temp_k": env.track_temp_k,
+            "wind_speed_m_s": env.wind_speed_m_s,
+            "rain_frac": env.rain_frac,
+            "grip_state": env.grip_state,
+            "roughness_frac": env.roughness_frac,
+            "track_evolution": env.track_evolution,
         },
     }
+    if car_changes:
+        header["car_changes"] = car_changes
+    return header
 
 
 def _function_cases(car, case) -> list[dict]:
@@ -164,14 +176,58 @@ def _function_cases(car, case) -> list[dict]:
     return cases
 
 
-def _lap(car, track, env, cal, config) -> dict:
-    lap = solver.solve_lap(car, track, env, cal, config)
+def _condition_cases(data, car, env) -> list[dict]:
+    """The placeholder track-condition functions (conditions.py)."""
+    cc = data.calibration.conditions
+    cases = []
+
+    def add(function: str, args: dict, expected) -> None:
+        cases.append({"function": function, "args": args, "expected": expected})
+
+    for name in COMPOUNDS:
+        tire_ = data.tire_compounds[name]
+        for rain in (0.0, 0.15, 0.30, 0.5, 0.75, 0.9, 1.0):
+            add("wet_grip_factor", {"compound": name, "rain_frac": rain},
+                conditions.wet_grip_factor(tire_, cc, rain))
+        for temp_c in (10.0, 30.0, 38.0, 46.0, 70.0):
+            for rain in (0.0, 0.5):
+                e = replace(env, track_temp_k=units.c_to_k(temp_c), rain_frac=rain)
+                add("track_temp_factor",
+                    {"compound": name, "track_temp_k": e.track_temp_k, "rain_frac": rain},
+                    conditions.track_temp_factor(tire_, cc, e))
+    for state in ("Green", "Rubbered-in", "Dusty"):
+        for rough in (0.0, 0.3, 1.0):
+            e = replace(env, grip_state=state, roughness_frac=rough)
+            add("surface_factor", {"grip_state": state, "roughness_frac": rough},
+                conditions.surface_factor(cc, e))
+            add("floor_factor", {"roughness_frac": rough}, conditions.floor_factor(cc, e))
+    for evolving in (True, False):
+        for lap in (0, 1, 3, 20):
+            e = replace(env, track_evolution=evolving)
+            add("grip_factor", {"track_evolution": evolving, "lap_index": lap},
+                conditions.grip_factor(car, e, cc, lap))
+    for cooling in ("Closed", "Standard", "Open"):
+        c = replace(car, setup=replace(car.setup, brake_cooling=cooling))
+        add("drag_factor", {"brake_cooling": cooling}, conditions.drag_factor(c, cc))
+        add("brake_force_factor", {"brake_cooling": cooling}, conditions.brake_force_factor(c, cc))
+    for heading in (0.0, 0.7, math.pi / 2, 2.5, -math.pi / 2):
+        add("headwind_m_s", {"wind_speed_m_s": 5.0, "heading_rad": heading},
+            conditions.headwind_m_s(replace(env, wind_speed_m_s=5.0), cc, heading))
+    for laps in (0, 1, 10, 200):
+        add("fuel_after_laps", {"start_fuel_kg": 30.0, "lap_length_m": 5000.0, "laps": laps},
+            conditions.fuel_after_laps(30.0, cc, 5000.0, laps))
+    for a_x, a_y in ((0.0, 0.0), (-40.0, 10.0), (5.0, 35.0)):
+        for rain in (0.0, 0.6):
+            add("tire_temperature_k", {"a_x_m_s2": a_x, "a_y_m_s2": a_y, "rain_frac": rain},
+                conditions.tire_temperature_k(car.tire, replace(env, rain_frac=rain), cc, a_x, a_y))
+    return cases
+
+
+def _lap_fields(lap) -> dict:
     return {
-        **_header(env, config.start_fuel_kg),
-        "track": TRACK,
-        "ds_m": config.ds_m,
-        "standing_start": config.standing_start,
         "lap_time_s": lap.lap_time_s,
+        "fuel_kg": lap.fuel_kg,
+        "grip_factor": lap.grip_factor,
         "sector_times_s": list(lap.sector_times_s),
         "segment_times_s": list(lap.segment_times_s),
         "segment_min_speed_m_s": list(lap.segment_min_speed_m_s),
@@ -182,6 +238,33 @@ def _lap(car, track, env, cal, config) -> dict:
         "gear": list(lap.gear),
         "throttle": list(lap.throttle),
         "brake": list(lap.brake),
+        "tire_temp_k": list(lap.tire_temp_k),
+    }
+
+
+def _run(car, track, track_path, env, cal, config, car_changes) -> dict:
+    """A multi-lap run in changed conditions."""
+    run = solver.solve_run(car, track, env, cal, config)
+    return {
+        **_header(env, config.start_fuel_kg, car_changes),
+        "track": track_path,
+        "ds_m": config.ds_m,
+        "laps": config.laps,
+        "standing_start": config.standing_start,
+        "total_time_s": run.total_time_s,
+        "fastest_lap_index": run.fastest_lap_index,
+        "lap_results": [_lap_fields(lap) for lap in run.laps],
+    }
+
+
+def _lap(car, track, env, cal, config, track_path=TRACK) -> dict:
+    lap = solver.solve_lap(car, track, env, cal, config)
+    return {
+        **_header(env, config.start_fuel_kg),
+        "track": track_path,
+        "ds_m": config.ds_m,
+        "standing_start": config.standing_start,
+        **_lap_fields(lap),
     }
 
 
@@ -194,14 +277,42 @@ def build_golden() -> dict[str, dict]:
     cal = data.calibration
     config = default_solver_config()
     case = straight_line.make_case(car, env, cal, config.start_fuel_kg)
+
+    # Every condition away from its default: wet-ish, cold, green, bumpy, soft
+    # tires, closed brake ducts, three laps.
+    wet_env = replace(
+        env,
+        rain_frac=0.4,
+        track_temp_k=units.c_to_k(25.0),
+        grip_state="Green",
+        roughness_frac=0.6,
+    )
+    soft_closed = replace(
+        car,
+        tire=data.tire_compounds["Soft Compound"],
+        setup=replace(car.setup, brake_cooling="Closed"),
+    )
+    changes = {"tire": "Soft Compound", "brake_cooling": "Closed"}
+    outline = load_track(REPO_ROOT / OUTLINE_TRACK)
+    windy = replace(env, wind_speed_m_s=units.kmh_to_ms(25.0))
     return {
         "functions.json": {
             **_header(env, config.start_fuel_kg),
             "cases": _function_cases(car, case),
         },
+        "conditions.json": {
+            **_header(env, config.start_fuel_kg),
+            "cases": _condition_cases(data, car, env),
+        },
         "demo_circuit_flying.json": _lap(car, track, env, cal, config),
         "demo_circuit_standing.json": _lap(
             car, track, env, cal, replace(config, standing_start=True)
+        ),
+        "demo_circuit_conditions_run.json": _run(
+            soft_closed, track, TRACK, wet_env, cal, replace(config, laps=3), changes
+        ),
+        "monza_outline_wind.json": _lap(
+            car, outline, windy, cal, replace(config, ds_m=5.0), OUTLINE_TRACK
         ),
     }
 

@@ -1,6 +1,53 @@
 {
   "schema_version": 1,
-  "note": "Home of the surface, evolution, wet, brake and rolling-resistance [CAL] numbers. Each one is added by the phase that first uses it. rolling_resistance (C6: C_rr = c0 + c2 * v^2, v in m/s) holds PLACEHOLDER values until calibration.",
+  "note": "Home of the surface, evolution, wet, brake and rolling-resistance [CAL] numbers. Each one is added by the phase that first uses it. rolling_resistance (C6: C_rr = c0 + c2 * v^2, v in m/s) holds PLACEHOLDER values until calibration. conditions holds PLACEHOLDER [CAL] values for the track-condition model (physics/py/apexphys/conditions.py): rough estimates so every Weather, Surface and Simulation setting changes the result, not physics or data. The per-compound wet, track temperature and wear numbers are in tire_compounds.json.",
   "sea_level_pressure_pa": 101325.0,
-  "rolling_resistance": { "c0": 0.012, "c2_s2_per_m2": 1.0e-6 }
+  "rolling_resistance": {
+    "c0": 0.012,
+    "c2_s2_per_m2": 1e-06
+  },
+  "conditions": {
+    "rain": {
+      "damp_rain_pct": 30.0,
+      "wet_rain_pct": 75.0,
+      "standing_water_factor": 0.92
+    },
+    "track_temperature": {
+      "grip_loss_per_k2": 0.0002,
+      "min_factor": 0.9
+    },
+    "grip_state_factors": {
+      "Green": 0.96,
+      "Rubbered-in": 1.0,
+      "Dusty": 0.92
+    },
+    "roughness": {
+      "grip_loss_at_100_pct": 0.05,
+      "floor_loss_at_100_pct": 0.08
+    },
+    "track_evolution": {
+      "grip_gain_per_lap": 0.0025,
+      "max_gain": 0.02
+    },
+    "brake_cooling": {
+      "drag_factors": {
+        "Closed": 0.99,
+        "Standard": 1.0,
+        "Open": 1.015
+      },
+      "brake_force_factors": {
+        "Closed": 0.96,
+        "Standard": 1.0,
+        "Open": 1.0
+      }
+    },
+    "fuel_burn_kg_per_km": 0.33,
+    "wind_from_deg": 0.0,
+    "tire_temperature_channel": {
+      "rise_k_per_g": 4.0,
+      "reference_g": 2.5,
+      "track_coupling": 0.3,
+      "rain_cooling_k": 25.0
+    }
+  }
 }

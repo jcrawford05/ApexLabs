@@ -5,6 +5,7 @@ import pytest
 
 from apexphys import aero
 from apexphys.params import default_environment, load_car, load_physics_data
+from apexphys.types import ConditionsCalibration
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SAMPLE_CAR = REPO_ROOT / "database" / "data" / "sample_vehicle.json"
@@ -51,4 +52,16 @@ def env(data):
 
 @pytest.fixture(scope="session")
 def cal(data):
+    """The calibration with the track-condition effects switched off.
+
+    The Core tests check closed forms (mu g, sqrt(mu g r), ...), which the
+    placeholder conditions model of conditions.py would scale. Tests of that
+    model use ``full_cal``.
+    """
+    return replace(data.calibration, conditions=ConditionsCalibration())
+
+
+@pytest.fixture(scope="session")
+def full_cal(data):
+    """The calibration as loaded, track-condition effects included."""
     return data.calibration

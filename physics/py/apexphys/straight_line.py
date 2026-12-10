@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from functools import cached_property
 
-from apexphys import aero, loads, powertrain, resistance
+from apexphys import aero, conditions, loads, powertrain, resistance
 from apexphys.atmosphere import environment_air_density
 from apexphys.mass import MassProperties, mass_properties
 from apexphys.types import Calibration, CarParams, Environment
@@ -24,23 +24,45 @@ class StraightLineCase:
     rho: float
     cal: Calibration
     ambient_pressure_pa: float  # tire pressures are cold gauge; C4 uses them absolute
+    # Track-condition factors (conditions.py); 1 and 0 change nothing.
+    grip_scale: float = 1.0  # on every tire's friction coefficient
+    brake_force_scale: float = 1.0  # share of the tire-limited braking force the brakes use
+    drag_scale: float = 1.0
+    floor_scale: float = 1.0
+    headwind_m_s: float = 0.0  # wind against the car's direction of travel
+    # A table to reuse instead of building one (for copies that differ only in
+    # the headwind, which does not change the coefficients).
+    shared_aero_table: aero.AeroTable | None = None
 
     @cached_property
     def aero_table(self) -> aero.AeroTable:
-        """Aero coefficients over speed for this car and air density (C2)."""
+        """Aero coefficients over air speed for this car and air density (C2)."""
+        if self.shared_aero_table is not None:
+            return self.shared_aero_table
         v_max = 1.1 * powertrain.gear_speed_limit(self.car, powertrain.gear_count(self.car))
-        return aero.build_table(self.car, self.rho, v_max)
+        return aero.build_table(self.car, self.rho, v_max, self.drag_scale, self.floor_scale)
+
+    def air_speed(self, v: float) -> float:
+        """Speed of the air over the car at ground speed ``v``, never negative."""
+        return max(0.0, v + self.headwind_m_s)
 
 
 def make_case(
-    car: CarParams, env: Environment, cal: Calibration, fuel_kg: float
+    car: CarParams, env: Environment, cal: Calibration, fuel_kg: float, lap_index: int = 0
 ) -> StraightLineCase:
+    """The car at one fuel load, with the track conditions of lap ``lap_index``
+    (0 = the first lap; later laps add tire wear and track evolution)."""
+    cc = cal.conditions
     return StraightLineCase(
         car=car,
         mass=mass_properties(car, fuel_kg),
         rho=environment_air_density(env),
         cal=cal,
         ambient_pressure_pa=env.sea_level_pressure_pa,
+        grip_scale=conditions.grip_factor(car, env, cc, lap_index),
+        brake_force_scale=conditions.brake_force_factor(car, cc),
+        drag_scale=conditions.drag_factor(car, cc),
+        floor_scale=conditions.floor_factor(cc, env),
     )
 
 
@@ -66,8 +88,9 @@ def traction_limit(
 
 def resistance_force(case: StraightLineCase, v: float) -> float:
     """Aerodynamic drag plus rolling resistance."""
-    state = case.aero_table.at(v)
-    q = 0.5 * case.rho * v * v
+    v_air = case.air_speed(v)
+    state = case.aero_table.at(v_air)
+    q = 0.5 * case.rho * v_air * v_air
     normal_load = case.mass.total_kg * G + q * state.cla
     return q * state.cda + resistance.rolling_resistance_force(case.cal, v, normal_load)
 

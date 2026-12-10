@@ -13,7 +13,9 @@ left and right tires is not modelled; each axle's load is shared equally, and
 the grip of an axle is ``mu(F/2) * F`` with the load sensitivity of C4.
 
 The functions take the solver's ``StraightLineCase`` (they use its ``car``,
-``mass``, ``aero_table`` and ``ambient_pressure_pa``) without importing it.
+``mass``, ``aero_table``, ``ambient_pressure_pa``, ``air_speed`` and the
+track-condition ``grip_scale``) without importing it. Downforce follows the
+air speed, which differs from the ground speed in a wind.
 """
 
 from apexphys import aero, tire
@@ -31,7 +33,7 @@ def transfer_n(case, a_x: float) -> float:
 
 def axle_loads(case, v: float, a_x: float = 0.0) -> tuple[float, float]:
     """(front, rear) axle load in newtons, never below zero."""
-    front_down, rear_down = aero.axle_downforce(case.aero_table, v)
+    front_down, rear_down = aero.axle_downforce(case.aero_table, case.air_speed(v))
     dF = transfer_n(case, a_x)
     front = case.mass.static_front_load_n + front_down - dF
     rear = case.mass.static_rear_load_n + rear_down + dF
@@ -50,7 +52,8 @@ def rear_axle_grip(case, load_n: float) -> float:
 
 def _axle_grip(case, gauge_pa: float, load_n: float) -> float:
     pressure = gauge_to_abs(gauge_pa, case.ambient_pressure_pa)
-    return tire.friction_coefficient(case.car.tire, pressure, 0.5 * load_n) * load_n
+    mu = tire.friction_coefficient(case.car.tire, pressure, 0.5 * load_n)
+    return case.grip_scale * mu * load_n
 
 
 def grip_capacity(case, v: float, a_x: float = 0.0) -> float:
@@ -69,7 +72,7 @@ def traction_limit(case, v: float, resistance_n: float, effective_mass_kg: float
     is a contraction (its slope is about ``mu k``, well below one), so the
     iteration converges in a handful of steps.
     """
-    _, rear_down = aero.axle_downforce(case.aero_table, v)
+    _, rear_down = aero.axle_downforce(case.aero_table, case.air_speed(v))
     static = case.mass.static_rear_load_n + rear_down
     chassis = case.car.chassis
     k = case.mass.total_kg * chassis.cg_height_m / (chassis.wheelbase_m * effective_mass_kg)
