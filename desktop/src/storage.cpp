@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <system_error>
 
@@ -221,7 +222,11 @@ json TrackToJson(const Track& track) {
     if (!track.geometry.empty()) {
         json points = json::array();
         for (const TrackPoint& p : track.geometry) {
-            points.push_back({p.x, p.y, p.z});
+            if (std::isfinite(p.z)) {
+                points.push_back({p.x, p.y, p.z});
+            } else {
+                points.push_back({p.x, p.y});
+            }
         }
         out["geometry"] = {{"step_m", track.geometry_step_m}, {"points", points}};
     }
@@ -284,7 +289,10 @@ Track TrackFromJson(const json& course) {
                 TrackPoint point;
                 point.x = p[0].get<float>();
                 point.y = p[1].get<float>();
-                point.z = p.size() > 2 && p[2].is_number() ? p[2].get<float>() : 0.0F;
+                // Keep missing elevations distinct from measured zero heights.
+                point.z = p.size() > 2 && p[2].is_number()
+                    ? p[2].get<float>()
+                    : std::numeric_limits<float>::quiet_NaN();
                 track.geometry.push_back(point);
             }
         }

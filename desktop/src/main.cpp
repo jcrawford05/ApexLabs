@@ -19,6 +19,13 @@ constexpr int kWindowHeight = 900;
 constexpr int kMinimumWindowWidth = 1280;
 constexpr int kMinimumWindowHeight = 760;
 
+// Direct3D 12 GPU debugging requires the optional Windows Graphics Tools.
+#ifdef NDEBUG
+constexpr bool kEnableGpuDebug = false;
+#else
+constexpr bool kEnableGpuDebug = true;
+#endif
+
 void Shutdown(SDL_Window* window, SDL_GPUDevice* device) {
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

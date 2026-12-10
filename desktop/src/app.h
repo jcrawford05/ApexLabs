@@ -10,6 +10,7 @@
 #include "apex_db.h"
 #include "run_result.h"
 #include "textures.h"
+#include "track_preview.h"
 #include "track_setup.h"
 #include "vehicle.h"
 #include "viewport3d.h"
@@ -150,6 +151,7 @@ struct App {
     SDL_GPUDevice* gpu_device = nullptr;
     SDL_GPUSampler* image_sampler = nullptr;
     Viewport3D vehicle_viewport;
+    TrackPreviewState track_preview;
     int viewport_pixel_w = 0;
     int viewport_pixel_h = 0;
 

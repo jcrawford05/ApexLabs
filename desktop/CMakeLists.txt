@@ -96,6 +96,8 @@ add_executable(apex_lab_desktop
   src/theme.cpp
   src/textures.cpp
   src/track_map.cpp
+  src/track_preview.cpp
+  src/track_preview_weather.cpp
   src/track_setup.cpp
   src/vehicle.cpp
   src/viewport3d.cpp
