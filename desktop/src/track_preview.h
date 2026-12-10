@@ -8,7 +8,7 @@
 struct Track;
 struct Weather;
 
-// Application-owned interaction and animation state shared by the normal and expanded
+// Application-owned visualization and animation state shared by the normal and expanded
 // circuit previews. Fitted scale is deliberately not stored here: it is
 // derived from the current canvas size and multiplied by zoom.
 struct TrackPreviewState {
@@ -17,6 +17,7 @@ struct TrackPreviewState {
     float zoom = 1.0F;
     float pan_x = 0.0F;
     float pan_y = 0.0F;
+    float elevation_exaggeration = 4.0F;
     bool expanded = false;
     std::uint64_t geometry_revision = 0;
     bool has_geometry_revision = false;

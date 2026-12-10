@@ -84,7 +84,9 @@ std::optional<CircuitBounds> MeasureCircuit(const std::vector<TrackPoint>& point
 constexpr double kRadiansPerDegree = 0.017453292519943295;
 constexpr double kDefaultYaw = -40.0 * kRadiansPerDegree;
 constexpr double kDefaultElevation = 28.0 * kRadiansPerDegree;
-constexpr int kElevationExaggeration = 4;
+constexpr float kMinimumExaggeration = 1.0F;
+constexpr float kMaximumExaggeration = 12.0F;
+constexpr float kExaggerationStep = 0.5F;
 constexpr float kMinimumPitch = 10.0F;
 constexpr float kMaximumPitch = 85.0F;
 constexpr float kMinimumZoom = 0.5F;
@@ -357,9 +359,8 @@ std::optional<CircuitAnnotations> DrawCircuit(
         is_3d ? state.yaw_deg * kRadiansPerDegree : 0.0,
         is_3d ? state.pitch_deg * kRadiansPerDegree : 90.0 * kRadiansPerDegree);
     const auto project_ground = [&](double x, double y) { return camera.Project(x, y, 0.0); };
-    const auto project = [&](const TrackPoint& p) {
-        const double relative_z = is_3d ? p.z - base_z : 0.0;
-        return camera.Project(p.x, p.y, relative_z * kElevationExaggeration);
+    const auto rendered_z = [&](const TrackPoint& point) {
+        return is_3d ? (point.z - base_z) * state.elevation_exaggeration : 0.0;
     };
 
     // Fitting always uses the approved Phase 2 orientation. This preserves its
@@ -370,8 +371,7 @@ std::optional<CircuitAnnotations> DrawCircuit(
         is_3d ? kDefaultElevation : 90.0 * kRadiansPerDegree);
     const auto fit_ground = [&](double x, double y) { return fit_camera.Project(x, y, 0.0); };
     const auto fit_elevated = [&](const TrackPoint& p) {
-        const double relative_z = is_3d ? p.z - base_z : 0.0;
-        return fit_camera.Project(p.x, p.y, relative_z * kElevationExaggeration);
+        return fit_camera.Project(p.x, p.y, rendered_z(p));
     };
 
     const Point2 first = fit_elevated(points.front());
@@ -399,7 +399,9 @@ std::optional<CircuitAnnotations> DrawCircuit(
         fit.canvas_center.y += state.pan_y;
     }
     const auto ground = [&](double x, double y) { return fit(project_ground(x, y)); };
-    const auto elevated = [&](const TrackPoint& p) { return fit(project(p)); };
+    const auto elevated = [&](const TrackPoint& p) {
+        return fit(camera.Project(p.x, p.y, rendered_z(p)));
+    };
 
     std::vector<ImVec2> path;
     path.reserve(points.size());
@@ -601,6 +603,52 @@ void DrawCameraToolbar(TrackPreviewState& state, bool allow_expand) {
     ImGui::SetCursorPosX(start_x);
 }
 
+constexpr float kElevationSliderHeight = 16.0F;
+constexpr float kElevationNoteSize = 9.0F;
+constexpr char kElevationNote[] = "Visual adjustment only. Actual elevation remains unchanged.";
+
+float PreviewControlsHeight() {
+    // Each control row also has one item gap after it.
+    return kToolbarHeight + kElevationSliderHeight +
+        LineHeight(Face::PlexRegular, kElevationNoteSize) +
+        3.0F * ImGui::GetStyle().ItemSpacing.y;
+}
+
+void DrawElevationControl(TrackPreviewState& state) {
+    constexpr char kLabel[] = "Elevation exaggeration";
+    constexpr char kMultiplierFormat[] = "%.1f\xC3\x97";
+    constexpr float kGap = 8.0F;
+    const float available = ImGui::GetContentRegionAvail().x;
+    const float width = std::min(available, 410.0F);
+    const float label_width = ui::TextSize(Face::PlexRegular, 10.0F, kLabel).x;
+    const float value_width = ui::TextSize(Face::PlexSemiBold, 10.0F, "12.0\xC3\x97").x;
+    const float slider_width = width - label_width - value_width - 2.0F * kGap;
+    const float start_x = ImGui::GetCursorPosX();
+    const float control_x = start_x + (available - width) * 0.5F;
+    ImGui::SetCursorPosX(control_x);
+    ui::Text(Face::PlexRegular, 10.0F, setup::kLabel, kLabel);
+    ImGui::SameLine(0.0F, kGap);
+    ui::TickSlider("##elevation_exaggeration", &state.elevation_exaggeration,
+                   kMinimumExaggeration, kMaximumExaggeration, 12, slider_width,
+                   kExaggerationStep);
+    ImGui::SameLine(0.0F, kGap);
+    char value[16];
+    std::snprintf(value, sizeof(value), kMultiplierFormat, state.elevation_exaggeration);
+    ui::Text(Face::PlexSemiBold, 10.0F, setup::kValue, value);
+    ImGui::SetCursorPosX(control_x);
+    ui::Text(Face::PlexRegular, kElevationNoteSize, setup::kPillText, kElevationNote);
+    ImGui::SetCursorPosX(start_x);
+}
+
+std::string ElevationCaption(float exaggeration) {
+    if (exaggeration == kMinimumExaggeration) {
+        return "ACTUAL ELEVATION";
+    }
+    char caption[40];
+    std::snprintf(caption, sizeof(caption), "ELEVATION EXAGGERATED %.1f\xC3\x97", exaggeration);
+    return caption;
+}
+
 void DrawExpandedPreview(const Track& track, const Weather& weather,
                          const std::optional<CircuitBounds>& bounds,
                          TrackPreviewState& state) {
@@ -638,18 +686,31 @@ void DrawExpandedPreview(const Track& track, const Weather& weather,
         const char* hint = "Left-drag to orbit  \xC2\xB7  Right-drag or Shift-drag to pan  \xC2\xB7  Scroll to zoom";
         ui::TextAt(ImGui::GetWindowDrawList(), ImVec2(header.x, header.y + 41.0F),
                    Face::PlexRegular, 10.0F, setup::kMuted2, hint);
+        const bool interactive = bounds && bounds->has_elevation;
+        if (interactive) {
+            const std::string caption = ElevationCaption(state.elevation_exaggeration);
+            const float caption_width = ui::TextSize(Face::PlexSemiBold, 9.0F, caption.c_str()).x;
+            const float hint_width = ui::TextSize(Face::PlexRegular, 10.0F, hint).x;
+            if (hint_width + caption_width + 12.0F <= width) {
+                ui::TextAt(ImGui::GetWindowDrawList(),
+                           ImVec2(header.x + width - caption_width, header.y + 41.0F),
+                           Face::PlexSemiBold, 9.0F, setup::kMuted2, caption.c_str());
+            }
+        }
 
         ImGui::SetCursorScreenPos(ImVec2(header.x + width - 57.0F, header.y));
         if (ui::Pill("##close_expanded", "CLOSE", false)) close = true;
         ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + 62.0F));
 
-        const bool interactive = bounds && bounds->has_elevation;
         const float canvas_height = ImGui::GetContentRegionAvail().y -
-            (interactive ? kToolbarHeight + ImGui::GetStyle().ItemSpacing.y : 0.0F);
+            (interactive ? PreviewControlsHeight() : 0.0F);
         if (canvas_height > 24.0F) {
             DrawCanvas("##expanded_track_canvas", track, weather, bounds,
                        ImVec2(width, canvas_height), state);
-            if (interactive) DrawCameraToolbar(state, false);
+            if (interactive) {
+                DrawCameraToolbar(state, false);
+                DrawElevationControl(state);
+            }
         }
 
         if (close) {
@@ -724,29 +785,30 @@ void DrawTrackPreview(const Track& track, const Weather& weather,
     const ImVec2 view_position = ImGui::GetCursorScreenPos();
     ui::SectionLabel(view);
     if (bounds && bounds->has_elevation) {
-        char caption[40];
-        std::snprintf(caption, sizeof(caption), "ELEVATION EXAGGERATED %d\xC3\x97", kElevationExaggeration);
-        const float caption_width = ui::TextSize(Face::PlexSemiBold, 9.0F, caption).x;
+        const std::string caption = ElevationCaption(state.elevation_exaggeration);
+        const float caption_width = ui::TextSize(Face::PlexSemiBold, 9.0F, caption.c_str()).x;
         const float view_width = ui::TextSize(Face::PlexSemiBold, 9.0F, view).x;
         if (caption_width + view_width + 12.0F <= width) {
             ui::TextAt(ImGui::GetWindowDrawList(),
                 ImVec2(view_position.x + width - caption_width, view_position.y),
-                Face::PlexSemiBold, 9.0F, setup::kMuted2, caption);
+                Face::PlexSemiBold, 9.0F, setup::kMuted2, caption.c_str());
         } else {
-            ui::TextWrapped(Face::PlexSemiBold, 9.0F, setup::kMuted2, caption);
+            ui::TextWrapped(Face::PlexSemiBold, 9.0F, setup::kMuted2, caption.c_str());
         }
     }
 
     constexpr float kFooterHeight = 48.0F;
     const bool interactive = bounds && bounds->has_elevation;
     const float available = ImGui::GetContentRegionAvail().y;
-    const float controls_height = interactive
-        ? kToolbarHeight + ImGui::GetStyle().ItemSpacing.y : 0.0F;
+    const float controls_height = interactive ? PreviewControlsHeight() : 0.0F;
     const float canvas_height = available - kFooterHeight -
         ImGui::GetStyle().ItemSpacing.y - controls_height;
     if (canvas_height > 0.0F) {
         DrawCanvas("##track_canvas", track, weather, bounds, ImVec2(width, canvas_height), state);
-        if (interactive) DrawCameraToolbar(state, true);
+        if (interactive) {
+            DrawCameraToolbar(state, true);
+            DrawElevationControl(state);
+        }
     }
     if (available >= kFooterHeight) {
         DrawConditions(preset, wind, weather.rain_pct, ImVec2(width, kFooterHeight));
