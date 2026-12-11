@@ -706,11 +706,40 @@ void App::BeginSaveRun() {
     save_track_name_buf[0] = '\0';
 }
 
+void App::BeginRenameVehicle(const std::string& current_name) {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
+        return;
+    }
+    if (current_name.empty()) {
+        return;
+    }
+    save_prompt = SavePromptKind::RenameVehicle;
+    rename_from_name = current_name;
+    save_prompt_hint = "Renames this vehicle in the library. Runs keep their original car snapshot.";
+    std::snprintf(save_name_buf, sizeof(save_name_buf), "%s", current_name.c_str());
+}
+
+void App::BeginRenameTrackSetup(const std::string& current_name) {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
+        return;
+    }
+    if (current_name.empty()) {
+        return;
+    }
+    save_prompt = SavePromptKind::RenameTrackSetup;
+    rename_from_name = current_name;
+    save_prompt_hint = "Renames this track setup. Matching run history labels are updated too.";
+    std::snprintf(save_name_buf, sizeof(save_name_buf), "%s", current_name.c_str());
+}
+
 void App::CancelSavePrompt() {
     save_prompt = SavePromptKind::None;
     save_prompt_hint.clear();
     save_prompt_offer_vehicle = false;
     save_prompt_offer_track = false;
+    rename_from_name.clear();
     save_vehicle_name_buf[0] = '\0';
     save_track_name_buf[0] = '\0';
 }
@@ -759,6 +788,50 @@ bool App::ConfirmSavePrompt() {
                 ShowToast("Saved vehicle \"" + unique + "\".");
             }
             Log(*this, "Saved vehicle \"" + unique + "\".", true);
+            return true;
+        }
+
+        if (kind == SavePromptKind::RenameVehicle) {
+            const std::string from = rename_from_name;
+            const std::string unique = storage::UniqueName(name, [&](const std::string& n) {
+                return n != from && db->CarNameTaken(n);
+            });
+            db->RenameCar(from, unique);
+            if (vehicle.name == from) {
+                vehicle.name = unique;
+                saved_vehicle = vehicle;
+            }
+            RefreshHistory();
+            CancelSavePrompt();
+            if (unique != name) {
+                ShowToast("\"" + name + "\" was taken — renamed to \"" + unique + "\".", 4.0);
+            } else {
+                ShowToast("Renamed vehicle to \"" + unique + "\".");
+            }
+            Log(*this, "Renamed vehicle \"" + from + "\" → \"" + unique + "\".", true);
+            return true;
+        }
+
+        if (kind == SavePromptKind::RenameTrackSetup) {
+            const std::string from = rename_from_name;
+            const std::string unique = storage::UniqueName(name, [&](const std::string& n) {
+                return n != from && db->TrackSetupNameTaken(n);
+            });
+            db->RenameTrackSetup(from, unique);
+            if (loaded_track_setup_name == from) {
+                loaded_track_setup_name = unique;
+            }
+            if (run.track_setup_name == from) {
+                run.track_setup_name = unique;
+            }
+            RefreshHistory();
+            CancelSavePrompt();
+            if (unique != name) {
+                ShowToast("\"" + name + "\" was taken — renamed to \"" + unique + "\".", 4.0);
+            } else {
+                ShowToast("Renamed track setup to \"" + unique + "\".");
+            }
+            Log(*this, "Renamed track setup \"" + from + "\" → \"" + unique + "\".", true);
             return true;
         }
 
@@ -876,13 +949,23 @@ void App::DrawSaveNamePrompt() {
         title = "Save track setup";
     } else if (save_prompt == SavePromptKind::Run) {
         title = "Save run";
+    } else if (save_prompt == SavePromptKind::RenameVehicle) {
+        title = "Rename vehicle";
+    } else if (save_prompt == SavePromptKind::RenameTrackSetup) {
+        title = "Rename track setup";
     }
 
-    if (!ImGui::IsPopupOpen("##save_name_prompt")) {
-        ImGui::OpenPopup("##save_name_prompt");
+    char modal_id[96];
+    std::snprintf(modal_id, sizeof(modal_id), "%s###save_name_prompt", title);
+    if (!ImGui::IsPopupOpen(modal_id)) {
+        ImGui::OpenPopup(modal_id);
     }
     ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::setup::kPanel);
     ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 160));
+    ImGui::PushStyleColor(ImGuiCol_TitleBg, theme::ToVec4(theme::kRed));
+    ImGui::PushStyleColor(ImGuiCol_TitleBgActive, theme::ToVec4(theme::kRed));
+    ImGui::PushStyleColor(ImGuiCol_TitleBgCollapsed, theme::ToVec4(theme::kRed));
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, theme::ToVec4(theme::Hex(0xE10600, 140)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0F, 20.0F));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0F);
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
@@ -894,11 +977,9 @@ void App::DrawSaveNamePrompt() {
             : 420.0F;
     ImGui::SetNextWindowSize(ImVec2(modal_w, 0.0F), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal(
-            "##save_name_prompt",
+            modal_id,
             nullptr,
             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
-        ui::Text(theme::Face::SpaceBold, 20.0F, theme::setup::kTitle, title);
-        ui::Space(6.0F);
         if (!save_prompt_hint.empty()) {
             ui::TextWrapped(
                 theme::Face::PlexRegular, 12.0F, theme::Hex(0x737A84), save_prompt_hint.c_str());
@@ -957,14 +1038,24 @@ void App::DrawSaveNamePrompt() {
             name_field("NAME", save_name_buf, sizeof(save_name_buf), &enter);
         }
         ui::Space(16.0F);
-        const float btn_w = 110.0F;
-        if (ui::Button("##save_cancel", "Cancel", ui::ButtonKind::Outline, 13.0F, 12.0F, 8.0F)) {
+        const char* ok_label =
+            (save_prompt == SavePromptKind::RenameVehicle ||
+             save_prompt == SavePromptKind::RenameTrackSetup)
+                ? "Rename"
+                : "Save";
+        constexpr float kBtnFont = 13.0F;
+        constexpr float kBtnPadX = 12.0F;
+        constexpr float kBtnPadY = 8.0F;
+        const float ok_w =
+            ui::TextSize(theme::Face::PlexSemiBold, kBtnFont, ok_label).x + kBtnPadX * 2.0F;
+        const float row_y = ImGui::GetCursorPosY();
+        if (ui::Button("##save_cancel", "Cancel", ui::ButtonKind::Outline, kBtnFont, kBtnPadX, kBtnPadY)) {
             CancelSavePrompt();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine(0.0F, 10.0F);
-        ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - btn_w);
-        if (ui::Button("##save_ok", "Save", ui::ButtonKind::Primary, 13.0F, 12.0F, 8.0F) || enter) {
+        ImGui::SetCursorPos(ImVec2(ImGui::GetWindowContentRegionMax().x - ok_w, row_y));
+        if (ui::Button("##save_ok", ok_label, ui::ButtonKind::Primary, kBtnFont, kBtnPadX, kBtnPadY) ||
+            enter) {
             if (ConfirmSavePrompt()) {
                 ImGui::CloseCurrentPopup();
             }
@@ -975,7 +1066,7 @@ void App::DrawSaveNamePrompt() {
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(6);
 }
 
 void App::LoadSavedCar(const std::string& name) {
@@ -1030,6 +1121,65 @@ void App::LoadTrackSetup(const std::string& name) {
     } catch (const std::exception& e) {
         ShowToast(std::string("Couldn't load track setup: ") + e.what(), 5.0);
     }
+}
+
+bool App::DeleteSavedCar(const std::string& name) {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
+        return false;
+    }
+    if (name.empty()) {
+        return false;
+    }
+    try {
+        if (!db->DeleteCar(name)) {
+            ShowToast("Couldn't delete vehicle \"" + name + "\".", 4.0);
+            return false;
+        }
+    } catch (const std::exception& e) {
+        ShowToast(std::string("Couldn't delete vehicle: ") + e.what(), 5.0);
+        return false;
+    }
+    if (vehicle.name == name) {
+        vehicle.name.clear();
+        saved_vehicle = vehicle;
+    }
+    if (pending_delete_car == name) {
+        pending_delete_car.clear();
+    }
+    RefreshHistory();
+    ShowToast("Deleted vehicle \"" + name + "\".");
+    Log(*this, "Deleted vehicle \"" + name + "\".", true);
+    return true;
+}
+
+bool App::DeleteSavedTrackSetup(const std::string& name) {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
+        return false;
+    }
+    if (name.empty()) {
+        return false;
+    }
+    try {
+        if (!db->DeleteTrackSetup(name)) {
+            ShowToast("Couldn't delete track setup \"" + name + "\".", 4.0);
+            return false;
+        }
+    } catch (const std::exception& e) {
+        ShowToast(std::string("Couldn't delete track setup: ") + e.what(), 5.0);
+        return false;
+    }
+    if (loaded_track_setup_name == name) {
+        loaded_track_setup_name.clear();
+    }
+    if (pending_delete_track_setup == name) {
+        pending_delete_track_setup.clear();
+    }
+    RefreshHistory();
+    ShowToast("Deleted track setup \"" + name + "\".");
+    Log(*this, "Deleted track setup \"" + name + "\".", true);
+    return true;
 }
 
 // ---- Export ----------------------------------------------------------------------

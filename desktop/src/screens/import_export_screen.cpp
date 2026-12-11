@@ -232,10 +232,13 @@ void DrawImportExportScreen(App& app) {
         const float half = std::floor((w - gap) * 0.5f);
         const ImVec2 top = ImGui::GetCursorScreenPos();
         std::string load_car, load_setup;
+        std::string rename_car, rename_setup;
+        std::string delete_car, delete_setup;
 
-        auto row_item = [&](const char* id, const std::string& name, const std::string& detail, bool current,
+        enum class RowKind { Car, TrackSetup };
+        auto row_item = [&](RowKind kind, const std::string& name, const std::string& detail, bool current,
                             float x0, float y, float width) {
-            ImGui::PushID(id);
+            ImGui::PushID(kind == RowKind::Car ? "car" : "tsetup");
             ImGui::PushID(name.c_str());
             const ImVec2 q(x0, y);
             const float h = 40;
@@ -243,19 +246,55 @@ void DrawImportExportScreen(App& app) {
                 cdl->AddRectFilled(q, ImVec2(q.x + width, q.y + h), app::kRaised, 6);
             ui::TextAt(cdl, ImVec2(q.x + 10, q.y + 5), Face::PlexSemiBold, 13, app::kText, name.c_str());
             ui::TextAt(cdl, ImVec2(q.x + 10, q.y + 22), Face::PlexRegular, 11, app::kMuted, detail.c_str());
-            bool clicked = false;
+
+            const bool arming =
+                (kind == RowKind::Car && app.pending_delete_car == name) ||
+                (kind == RowKind::TrackSetup && app.pending_delete_track_setup == name);
+            const char* del_label = arming ? "Confirm" : "Delete";
+            float x = q.x + width - 8;
+            auto place = [&](const char* label) {
+                x -= ui::TextSize(Face::PlexSemiBold, 12, label).x + 24;
+                ImGui::SetCursorScreenPos(ImVec2(x, q.y + 6));
+                x -= 6;
+            };
+
+            bool load_clicked = false;
+            place(del_label);
+            if (ui::Button("##del", del_label, arming ? ui::ButtonKind::Danger : ui::ButtonKind::Subtle, 12, 12,
+                           6)) {
+                if (arming) {
+                    if (kind == RowKind::Car) {
+                        delete_car = name;
+                    } else {
+                        delete_setup = name;
+                    }
+                } else if (kind == RowKind::Car) {
+                    app.pending_delete_car = name;
+                    app.pending_delete_track_setup.clear();
+                } else {
+                    app.pending_delete_track_setup = name;
+                    app.pending_delete_car.clear();
+                }
+            }
+            place("Rename");
+            if (ui::Button("##ren", "Rename", ui::ButtonKind::Subtle, 12, 12, 6)) {
+                if (kind == RowKind::Car) {
+                    rename_car = name;
+                } else {
+                    rename_setup = name;
+                }
+            }
             if (current) {
                 const char* tag = "Loaded";
                 float tw = ui::TextSize(Face::PlexSemiBold, 11, tag).x;
-                ui::TextAt(cdl, ImVec2(q.x + width - 10 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
+                ui::TextAt(cdl, ImVec2(x - 4 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
             } else {
-                float bw = ui::TextSize(Face::PlexSemiBold, 12, "Load").x + 24;
-                ImGui::SetCursorScreenPos(ImVec2(q.x + width - 8 - bw, q.y + 6));
-                clicked = ui::Button("##load", "Load", ui::ButtonKind::Subtle, 12, 12, 6);
+                place("Load");
+                load_clicked = ui::Button("##load", "Load", ui::ButtonKind::Subtle, 12, 12, 6);
             }
             ImGui::PopID();
             ImGui::PopID();
-            return clicked;
+            return load_clicked;
         };
 
         float y = top.y;
@@ -269,7 +308,9 @@ void DrawImportExportScreen(App& app) {
             char detail[96];
             std::snprintf(detail, sizeof(detail), "%.0f kg  \xC2\xB7  %s  \xC2\xB7  updated %s", c.total_mass_kg,
                           c.tire.c_str(), c.updated_at.substr(0, 10).c_str());
-            if (row_item("car", c.name, detail, c.name == app.vehicle.name, top.x, y, half)) load_car = c.name;
+            if (row_item(RowKind::Car, c.name, detail, c.name == app.vehicle.name, top.x, y, half)) {
+                load_car = c.name;
+            }
             y += 42;
         }
         const float cars_bottom = y;
@@ -286,15 +327,36 @@ void DrawImportExportScreen(App& app) {
             char detail[96];
             std::snprintf(detail, sizeof(detail), "%s  \xC2\xB7  updated %s", s.course_name.c_str(),
                           s.updated_at.substr(0, 10).c_str());
-            if (row_item("tsetup", s.name, detail, s.name == app.loaded_track_setup_name, tx, y, w - half - gap)) {
+            if (row_item(RowKind::TrackSetup, s.name, detail, s.name == app.loaded_track_setup_name, tx, y,
+                         w - half - gap)) {
                 load_setup = s.name;
             }
             y += 42;
         }
         ImGui::SetCursorScreenPos(ImVec2(top.x, std::max(cars_bottom, y)));
         ImGui::Dummy(ImVec2(w, 0));
-        if (!load_car.empty()) app.LoadSavedCar(load_car);
-        if (!load_setup.empty()) app.LoadTrackSetup(load_setup);
+        if (!load_car.empty()) {
+            app.pending_delete_car.clear();
+            app.LoadSavedCar(load_car);
+        }
+        if (!load_setup.empty()) {
+            app.pending_delete_track_setup.clear();
+            app.LoadTrackSetup(load_setup);
+        }
+        if (!rename_car.empty()) {
+            app.pending_delete_car.clear();
+            app.BeginRenameVehicle(rename_car);
+        }
+        if (!rename_setup.empty()) {
+            app.pending_delete_track_setup.clear();
+            app.BeginRenameTrackSetup(rename_setup);
+        }
+        if (!delete_car.empty()) {
+            app.DeleteSavedCar(delete_car);
+        }
+        if (!delete_setup.empty()) {
+            app.DeleteSavedTrackSetup(delete_setup);
+        }
     }
     ui::EndCard();
 

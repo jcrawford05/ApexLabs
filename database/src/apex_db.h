@@ -106,6 +106,8 @@ public:
     std::optional<json> LoadCar(const std::string& name) const;
     std::vector<CarRow> ListCars() const;
     bool DeleteCar(const std::string& name);  // past runs keep their car_setup_snapshot
+    // Renames a user car. Throws if the car is missing, read-only, or the new name is taken.
+    void RenameCar(const std::string& old_name, const std::string& new_name);
 
     // ---- Courses (track JSON file shape) ------------------------------------
     // Inserts or updates by name. Segments are updated in place by sequence
@@ -125,6 +127,8 @@ public:
     std::optional<json> LoadTrackSetup(const std::string& name) const;
     std::vector<TrackSetupRow> ListTrackSetups() const;
     bool DeleteTrackSetup(const std::string& name);
+    // Renames a track setup and updates matching run.track_setup_name values.
+    void RenameTrackSetup(const std::string& old_name, const std::string& new_name);
     bool TrackSetupNameTaken(const std::string& name) const;
     bool CarNameTaken(const std::string& name) const;
 

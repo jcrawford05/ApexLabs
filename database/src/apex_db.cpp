@@ -460,9 +460,25 @@ std::vector<CarRow> Database::ListCars() const {
 }
 
 bool Database::DeleteCar(const std::string& name) {
+    Stmt ro(db_, "SELECT is_read_only FROM cars WHERE name = ?");
+    ro.Text(1, name);
+    if (!ro.Step()) return false;
+    if (ro.ColInt(0)) throw Error("Car \"" + name + "\" is read-only and can't be deleted.");
     Stmt q(db_, "DELETE FROM cars WHERE name = ?");  // runs keep car_setup_snapshot; car_id becomes NULL
     q.Text(1, name).Run();
     return sqlite3_changes(db_) > 0;
+}
+
+void Database::RenameCar(const std::string& old_name, const std::string& new_name) {
+    if (new_name.empty()) throw Error("A car needs a name");
+    if (old_name == new_name) return;
+    Stmt ro(db_, "SELECT car_id, is_read_only FROM cars WHERE name = ?");
+    ro.Text(1, old_name);
+    if (!ro.Step()) throw Error("Car \"" + old_name + "\" isn't in the database.");
+    if (ro.ColInt(1)) throw Error("Car \"" + old_name + "\" is read-only. Save it under a new name.");
+    if (CarNameTaken(new_name)) throw Error("Car \"" + new_name + "\" already exists. Choose a unique name.");
+    Stmt up(db_, "UPDATE cars SET name = ? WHERE car_id = ?");
+    up.Text(1, new_name).Int(2, ro.ColInt(0)).Run();
 }
 
 // ============================================================================
@@ -731,6 +747,22 @@ bool Database::DeleteTrackSetup(const std::string& name) {
     Stmt q(db_, "DELETE FROM track_setups WHERE name = ?");
     q.Text(1, name).Run();
     return sqlite3_changes(db_) > 0;
+}
+
+void Database::RenameTrackSetup(const std::string& old_name, const std::string& new_name) {
+    if (new_name.empty()) throw Error("A track setup needs a name");
+    if (old_name == new_name) return;
+    auto id = IdByName("track_setups", "track_setup_id", old_name);
+    if (!id) throw Error("Track setup \"" + old_name + "\" isn't in the database.");
+    if (TrackSetupNameTaken(new_name)) {
+        throw Error("Track setup \"" + new_name + "\" already exists. Choose a unique name.");
+    }
+    Savepoint sp(db_);
+    Stmt up(db_, "UPDATE track_setups SET name = ? WHERE track_setup_id = ?");
+    up.Text(1, new_name).Int(2, *id).Run();
+    Stmt runs(db_, "UPDATE simulation_runs SET track_setup_name = ? WHERE track_setup_name = ?");
+    runs.Text(1, new_name).Text(2, old_name).Run();
+    sp.Commit();
 }
 
 void Database::SaveTireCatalog(const json& catalog) {

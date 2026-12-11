@@ -44,8 +44,8 @@ Autosave inserts a run with `is_user_saved = 0` and no `display_name`. **Save ru
 
 ### New / updated API (`apex_db`)
 
-- Track setups: `SaveTrackSetup`, `UpdateTrackSetup`, `LoadTrackSetup`, `ListTrackSetups`, `DeleteTrackSetup`, `TrackSetupNameTaken`
-- Cars: `CarNameTaken`
+- Track setups: `SaveTrackSetup`, `UpdateTrackSetup`, `LoadTrackSetup`, `ListTrackSetups`, `DeleteTrackSetup`, `RenameTrackSetup`, `TrackSetupNameTaken`
+- Cars: `CarNameTaken`, `RenameCar` (delete already existed; read-only cars are blocked)
 - Runs: `MarkRunUserSaved`, `RunDisplayNameTaken`
 - `RunRow` / `LoadRun` / `ListRuns` expose `display_name`, `is_user_saved`, and `track_setup_name`
 
@@ -65,6 +65,7 @@ Autosave inserts a run with `is_user_saved = 0` and no `display_name`. **Save ru
 - **SAVE TRACK SETUP** — name dialog; saves circuit + weather + surface + simulation as one preset (label was renamed from “Save Track”).
 - Ensures the underlying course exists in `courses`, then writes/updates `track_setups`.
 - Circuit panel **Saved track setups** list and Import/Export library also load presets.
+- Import/Export **Saved setups** rows: **Load**, **Rename**, and **Delete** (two-click confirm). Renaming a track setup updates matching `track_setup_name` labels on runs; deleting a vehicle does not remove past run snapshots.
 
 ### Runs (Results)
 

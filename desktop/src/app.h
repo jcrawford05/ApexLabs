@@ -55,7 +55,14 @@ enum class SpeedUnit { Kmh, Mph, Ms };
 enum class TempUnit { C, F };
 
 // Name dialog for Save vehicle / track setup / run.
-enum class SavePromptKind { None, Vehicle, TrackSetup, Run };
+enum class SavePromptKind {
+    None,
+    Vehicle,
+    TrackSetup,
+    Run,
+    RenameVehicle,
+    RenameTrackSetup,
+};
 
 // App-wide defaults from Settings. Live edits go into App::prefs; Save copies
 // them to App::saved_prefs.
@@ -135,6 +142,9 @@ struct App {
     std::string db_error;
     std::string base_directory;
     int pending_delete_run = 0;  // Run history: first click arms, second deletes
+    std::string pending_delete_car;
+    std::string pending_delete_track_setup;
+    std::string rename_from_name;  // library rename dialog target
     std::vector<LogEntry> import_log;
     uint32_t import_event = 0;
     SDL_Window* window = nullptr;
@@ -192,10 +202,14 @@ struct App {
     void BeginSaveVehicle();           // opens name dialog
     void BeginSaveTrackSetup();
     void BeginSaveRun();               // name + highlight an existing or new run
+    void BeginRenameVehicle(const std::string& current_name);
+    void BeginRenameTrackSetup(const std::string& current_name);
     void CancelSavePrompt();
     bool ConfirmSavePrompt();          // applies the dialog; may bump name with a counter
     void OpenRun(int run_id);          // loads a saved run into Results
     bool DeleteRun(int run_id);
+    bool DeleteSavedCar(const std::string& name);
+    bool DeleteSavedTrackSetup(const std::string& name);
     void LoadSavedCar(const std::string& name);
     void LoadSavedTrack(const std::string& name);  // circuit layout only
     void LoadTrackSetup(const std::string& name);  // full Track Setup page preset
