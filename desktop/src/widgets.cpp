@@ -387,8 +387,10 @@ bool HelpTip(const char* id, const char* tip) {
     bool open_help = false;
     if (open) {
         constexpr float kTipWidth = 248.0F;
+        // Keep a tiny overlap so the cursor can move from the icon into the tip
+        // without crossing a dead zone that closes the popup.
         ImGui::SetNextWindowPos(
-            ImVec2(position.x, position.y + kIconSize + 6.0F),
+            ImVec2(position.x, position.y + kIconSize - 2.0F),
             ImGuiCond_Always);
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(kTipWidth, 0.0F),
