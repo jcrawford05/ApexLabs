@@ -23,7 +23,7 @@ int TireCatalogCount();
 const TireCompound& TireAt(int index);
 
 struct Vehicle {
-    std::string name = "New Configuration";
+    std::string name = "Default Configuration";
 
     // Aerodynamics
     float front_wing_deg = 8.0F;

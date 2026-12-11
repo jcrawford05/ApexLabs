@@ -25,8 +25,9 @@ enum class Screen {
     CarSetup,
     TrackSetup,
     Results,
-    ImportExport,
     Compare,
+    RunHistory,
+    ImportExport,
     Settings,
     Help,
 };
@@ -52,6 +53,9 @@ enum class MapColoring { DeltaVsReference, Speed, ThrottleBrake };
 enum class TraceChannel { Speed, Throttle, Brake, TireTemp };
 enum class SpeedUnit { Kmh, Mph, Ms };
 enum class TempUnit { C, F };
+
+// Name dialog for Save vehicle / track setup / run.
+enum class SavePromptKind { None, Vehicle, TrackSetup, Run };
 
 // App-wide defaults from Settings. Live edits go into App::prefs; Save copies
 // them to App::saved_prefs.
@@ -122,6 +126,8 @@ struct App {
     std::vector<RunSummary> history;  // newest first, from the database
     std::vector<apex::db::CarRow> saved_cars;
     std::vector<apex::db::CourseRow> saved_courses;
+    std::vector<apex::db::TrackSetupRow> saved_track_setups;
+    std::string loaded_track_setup_name;  // last track setup loaded/saved, if any
 
     // Local SQLite storage (database/src/apex_db.h). Null if it couldn't open;
     // the app then keeps working with nothing saved.
@@ -132,6 +138,14 @@ struct App {
     std::vector<LogEntry> import_log;
     uint32_t import_event = 0;
     SDL_Window* window = nullptr;
+
+    SavePromptKind save_prompt = SavePromptKind::None;
+    char save_name_buf[128] = {};
+    char save_vehicle_name_buf[128] = {};
+    char save_track_name_buf[128] = {};
+    bool save_prompt_offer_vehicle = false;
+    bool save_prompt_offer_track = false;
+    std::string save_prompt_hint;
 
     MapColoring map_coloring = MapColoring::DeltaVsReference;
     TraceChannel trace_channel = TraceChannel::Speed;
@@ -166,20 +180,25 @@ struct App {
     void GoTo(Screen destination);
     void OpenHelp(const char* topic = nullptr);
     void ShowToast(const std::string& text, double seconds = 3.0);
-    void SaveSetup();
 
     // Topic key for the Help screen (set by OpenHelp / tip "Open Help").
     std::string help_topic;
 
     // ---- Storage ----
     bool OpenDatabase();               // opens prefs.database_path
-    void RefreshHistory();             // history, saved cars and courses
+    void RefreshHistory();             // history, saved cars, courses, track setups
     void RunSimulation();              // builds the run (sample until the engine lands)
-    bool SaveCurrentRun();             // writes `run` + `run_car` to the database
+    bool SaveCurrentRun();             // autosave: writes `run` + `run_car` (not highlighted)
+    void BeginSaveVehicle();           // opens name dialog
+    void BeginSaveTrackSetup();
+    void BeginSaveRun();               // name + highlight an existing or new run
+    void CancelSavePrompt();
+    bool ConfirmSavePrompt();          // applies the dialog; may bump name with a counter
     void OpenRun(int run_id);          // loads a saved run into Results
     bool DeleteRun(int run_id);
     void LoadSavedCar(const std::string& name);
-    void LoadSavedTrack(const std::string& name);
+    void LoadSavedTrack(const std::string& name);  // circuit layout only
+    void LoadTrackSetup(const std::string& name);  // full Track Setup page preset
     void ApplySettings(const Preferences& previous);  // after Settings > Save
     void ChooseDatabaseFolder();       // folder picker for Settings
     void SetDatabaseFolder(const std::string& folder);
@@ -189,6 +208,8 @@ struct App {
     const Track& TrackFor(const std::string& name);
     std::map<std::string, Track> track_cache;
     nlohmann::json CurrentCarJson() const;
+    nlohmann::json CurrentTrackSetupJson(const std::string& name) const;
+    void DrawSaveNamePrompt();  // modal; call once per frame from Frame()
 
     std::string ExportFolder() const;
     void ExportRunJson();
@@ -203,6 +224,7 @@ void DrawStartScreen(App& app);
 void DrawCarSetupScreen(App& app);
 void DrawTrackSetupScreen(App& app);
 void DrawResultsScreen(App& app);
+void DrawRunHistoryScreen(App& app);
 void DrawImportExportScreen(App& app);
 void DrawCompareScreen(App& app);
 void DrawSettingsScreen(App& app);

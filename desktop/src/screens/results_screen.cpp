@@ -756,11 +756,11 @@ void DrawResultsScreen(App& app) {
         ui::TextAt(dl, p, Face::SpaceBold, 28, app::kText, "Results");
         ui::TextAt(dl, ImVec2(p.x, p.y + 44), Face::PlexRegular, 13, app::kMuted,
                    "No run yet. Pick a car and track, then run a simulation, or open a saved run "
-                   "from Import / Export.");
+                   "from Run History.");
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 76));
         if (ui::Button("##firstrun", "Run simulation", ui::ButtonKind::Primary)) app.RunSimulation();
         ImGui::SameLine(0, 10);
-        if (ui::Button("##history", "Open a saved run", ui::ButtonKind::Outline)) app.GoTo(Screen::ImportExport);
+        if (ui::Button("##history", "Open a saved run", ui::ButtonKind::Outline)) app.GoTo(Screen::RunHistory);
         ImGui::EndChild();
         ImGui::PopStyleVar();
         return;
@@ -786,24 +786,30 @@ void DrawResultsScreen(App& app) {
             std::snprintf(reference, sizeof(reference), "Compared with reference Run #%d", run.reference_run_id);
         else
             std::snprintf(reference, sizeof(reference), "No reference run yet");
-        char sub[320];
+        const char* save_state = !run.saved ? "Not in history"
+            : (run.user_saved
+                   ? (run.display_name.empty() ? "Named save" : run.display_name.c_str())
+                   : "Autosaved");
+        char sub[360];
         std::snprintf(sub, sizeof(sub),
                       "%s  \xC2\xB7  %s  \xC2\xB7  %s, air %s / track %s  \xC2\xB7  Engine %s  \xC2\xB7  %s  \xC2\xB7  %s",
                       run.vehicle_name.c_str(), run.track_name.c_str(), run.weather_preset.c_str(),
                       FormatTemp(app, run.air_c).c_str(), FormatTemp(app, run.track_c).c_str(),
-                      run.engine_version.c_str(), reference, run.saved ? "Saved" : "Not saved");
+                      run.engine_version.c_str(), reference, save_state);
         ui::TextAt(dl, ImVec2(p.x, p.y + 40), Face::PlexRegular, 13, app::kMuted, sub);
 
         float w_rerun = ui::TextSize(Face::PlexSemiBold, 14, "Re-run simulation").x + 32;
         float w_export = ui::TextSize(Face::PlexSemiBold, 14, "Export JSON").x + 34;
         float w_compare = ui::TextSize(Face::PlexSemiBold, 14, "Compare runs").x + 34;
-        const bool can_save = !run.saved && app.db;
-        float w_save = can_save ? ui::TextSize(Face::PlexSemiBold, 14, "Save run").x + 34 + 10 : 0;
+        const char* save_label = run.user_saved ? "Rename save" : "Save run";
+        const bool can_save = app.db != nullptr;
+        float w_save = can_save ? ui::TextSize(Face::PlexSemiBold, 14, save_label).x + 34 + 10 : 0;
         float x = p.x + W - w_rerun - 10 - w_export - 10 - w_compare - w_save;
         if (can_save) {
             ImGui::SetCursorScreenPos(ImVec2(x, p.y + 8.5f));
-            if (ui::Button("##saverun", "Save run", ui::ButtonKind::Outline) && app.SaveCurrentRun())
-                app.ShowToast("Run #" + std::to_string(run.run_id) + " saved.");
+            if (ui::Button("##saverun", save_label, ui::ButtonKind::Outline)) {
+                app.BeginSaveRun();
+            }
             x += w_save;
         }
         ImGui::SetCursorScreenPos(ImVec2(x, p.y + 8.5f));

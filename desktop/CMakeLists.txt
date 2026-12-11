@@ -87,6 +87,7 @@ add_executable(apex_lab_desktop
   src/screens/help_screen.cpp
   src/screens/import_export_screen.cpp
   src/screens/results_screen.cpp
+  src/screens/run_history_screen.cpp
   src/screens/settings_screen.cpp
   src/screens/start_screen.cpp
   src/screens/track_setup_screen.cpp

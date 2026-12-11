@@ -187,89 +187,7 @@ void DrawImportExportScreen(App& app) {
     ImGui::Dummy(ImVec2(W, 0));
     ui::Space(20);
 
-    // Run history + activity
-    row = ImGui::GetCursorScreenPos();
-    const float hist_w = std::floor((W - gap) * 0.62f);
-    ui::BeginCard("##history", app::kCard, app::kCardBorder, 12, ImVec2(24, 20), hist_w);
-    {
-        ui::Text(Face::PlexSemiBold, 18, app::kText, "Run history");
-        ui::Space(4);
-        ui::Text(Face::PlexRegular, 12, app::kMuted,
-                 app.db ? "Saved runs, newest first. Open one in Results or compare it with the latest run."
-                        : "No database is open. Choose a database location in Settings.");
-        ui::Space(14);
-        ImDrawList* cdl = ImGui::GetWindowDrawList();
-        const float w = ImGui::GetContentRegionAvail().x;
-        const float cols[] = {0, 70, 170, 400, 520};
-        const char* heads[] = {"RUN", "DATE", "CAR", "WEATHER", "LAP"};
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        for (int i = 0; i < 5; ++i) ui::TextAt(cdl, ImVec2(p.x + cols[i] + 10, p.y), Face::PlexSemiBold, 11, app::kMuted, heads[i]);
-        ImGui::Dummy(ImVec2(w, 22));
-        if (app.history.empty()) ui::Text(Face::PlexRegular, 13, app::kMuted, "No saved runs yet.");
-        const int latest = app.history.empty() ? 0 : app.history.front().run_id;
-        for (const RunSummary& r : app.history) {
-            ImVec2 q = ImGui::GetCursorScreenPos();
-            const float h = 40;
-            ImGui::PushID(r.run_id);
-            bool hovered = ImGui::IsMouseHoveringRect(q, ImVec2(q.x + w, q.y + h));
-            if (hovered) cdl->AddRectFilled(q, ImVec2(q.x + w, q.y + h), app::kRaised, 6);
-            char id[16];
-            std::snprintf(id, sizeof(id), "#%d", r.run_id);
-            ui::TextAt(cdl, ImVec2(q.x + cols[0] + 10, q.y + 12), Face::PlexSemiBold, 13, app::kText, id);
-            ui::TextAt(cdl, ImVec2(q.x + cols[1] + 10, q.y + 12), Face::PlexRegular, 13, app::kMuted, r.date.c_str() + 5);
-            ui::TextAt(cdl, ImVec2(q.x + cols[2] + 10, q.y + 12), Face::PlexSemiBold, 13, app::kText, r.vehicle_name.c_str());
-            ui::TextAt(cdl, ImVec2(q.x + cols[3] + 10, q.y + 12), Face::PlexRegular, 13, app::kMuted, r.weather_preset.c_str());
-            std::string lap = FormatLapTime(r.lap_time_s);
-            ui::TextAt(cdl, ImVec2(q.x + cols[4] + 10, q.y + 12), Face::PlexSemiBold, 13, app::kText, lap.c_str());
-            // Right-aligned actions: [Latest | Compare]  Open  Delete
-            const bool arming = app.pending_delete_run == r.run_id;
-            const char* del_label = arming ? "Confirm delete" : "Delete";
-            float x = q.x + w - 8;
-            auto place = [&](const char* label) {
-                x -= ui::TextSize(Face::PlexSemiBold, 12, label).x + 24;
-                ImGui::SetCursorScreenPos(ImVec2(x, q.y + 6));
-                x -= 6;
-            };
-            int run_to_delete = 0, run_to_open = 0;
-            place(del_label);
-            if (ui::Button("##del", del_label, arming ? ui::ButtonKind::Danger : ui::ButtonKind::Subtle, 12, 12, 6)) {
-                if (arming) run_to_delete = r.run_id;
-                else app.pending_delete_run = r.run_id;
-            }
-            place("Open");
-            if (ui::Button("##open", "Open", ui::ButtonKind::Subtle, 12, 12, 6)) run_to_open = r.run_id;
-            if (r.run_id == latest) {
-                const char* tag = "Latest";
-                float tw = ui::TextSize(Face::PlexSemiBold, 11, tag).x;
-                ui::TextAt(cdl, ImVec2(x - 4 - tw, q.y + 13), Face::PlexSemiBold, 11, app::kMuted, tag);
-            } else {
-                place("Compare");
-                if (ui::Button("##cmp", "Compare", ui::ButtonKind::Subtle, 12, 12, 6)) {
-                    app.compare_a = latest;
-                    app.compare_b = r.run_id;
-                    app.GoTo(Screen::Compare);
-                }
-            }
-            if (run_to_open || run_to_delete) {
-                // These change app.history; stop drawing rows from it this frame.
-                ImGui::PopID();
-                if (run_to_open) app.OpenRun(run_to_open);
-                if (run_to_delete) {
-                    app.pending_delete_run = 0;
-                    app.DeleteRun(run_to_delete);
-                }
-                break;
-            }
-            ImGui::PopID();
-            ImGui::SetCursorScreenPos(ImVec2(q.x, q.y + h));
-            ImGui::Dummy(ImVec2(w, 2));
-        }
-    }
-    ui::EndCard();
-    const float hist_h = ImGui::GetItemRectSize().y;
-
-    ImGui::SetCursorScreenPos(ImVec2(row.x + hist_w + gap, row.y));
-    ui::BeginCard("##activity", app::kCard, app::kCardBorder, 12, ImVec2(24, 20), W - hist_w - gap);
+    ui::BeginCard("##activity", app::kCard, app::kCardBorder, 12, ImVec2(24, 20), W);
     {
         ui::Text(Face::PlexSemiBold, 18, app::kText, "Activity");
         ui::Space(4);
@@ -299,9 +217,6 @@ void DrawImportExportScreen(App& app) {
         }
     }
     ui::EndCard();
-    const float act_h = ImGui::GetItemRectSize().y;
-    ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + std::max(hist_h, act_h)));
-    ImGui::Dummy(ImVec2(W, 0));
     ui::Space(20);
 
     // Saved setups: cars and tracks stored in the database
@@ -310,13 +225,13 @@ void DrawImportExportScreen(App& app) {
         ui::Text(Face::PlexSemiBold, 18, app::kText, "Saved setups");
         ui::Space(4);
         ui::Text(Face::PlexRegular, 12, app::kMuted,
-                 "Cars and tracks in the database. Save Setup on the setup screens adds to this list.");
+                 "Vehicles and track setups in the database. Save Vehicle / Save Track on the setup screens.");
         ui::Space(14);
         ImDrawList* cdl = ImGui::GetWindowDrawList();
         const float w = ImGui::GetContentRegionAvail().x;
         const float half = std::floor((w - gap) * 0.5f);
         const ImVec2 top = ImGui::GetCursorScreenPos();
-        std::string load_car, load_track;
+        std::string load_car, load_setup;
 
         auto row_item = [&](const char* id, const std::string& name, const std::string& detail, bool current,
                             float x0, float y, float width) {
@@ -344,10 +259,10 @@ void DrawImportExportScreen(App& app) {
         };
 
         float y = top.y;
-        ui::TextAt(cdl, ImVec2(top.x + 10, y), Face::PlexSemiBold, 11, app::kMuted, "CARS");
+        ui::TextAt(cdl, ImVec2(top.x + 10, y), Face::PlexSemiBold, 11, app::kMuted, "VEHICLES");
         y += 22;
         if (app.saved_cars.empty()) {
-            ui::TextAt(cdl, ImVec2(top.x + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved cars yet.");
+            ui::TextAt(cdl, ImVec2(top.x + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved vehicles yet.");
             y += 30;
         }
         for (const apex::db::CarRow& c : app.saved_cars) {
@@ -361,23 +276,25 @@ void DrawImportExportScreen(App& app) {
 
         y = top.y;
         const float tx = top.x + half + gap;
-        ui::TextAt(cdl, ImVec2(tx + 10, y), Face::PlexSemiBold, 11, app::kMuted, "TRACKS");
+        ui::TextAt(cdl, ImVec2(tx + 10, y), Face::PlexSemiBold, 11, app::kMuted, "TRACK SETUPS");
         y += 22;
-        if (app.saved_courses.empty()) {
-            ui::TextAt(cdl, ImVec2(tx + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved tracks yet.");
+        if (app.saved_track_setups.empty()) {
+            ui::TextAt(cdl, ImVec2(tx + 10, y + 4), Face::PlexRegular, 13, app::kMuted, "No saved track setups yet.");
             y += 30;
         }
-        for (const apex::db::CourseRow& c : app.saved_courses) {
+        for (const apex::db::TrackSetupRow& s : app.saved_track_setups) {
             char detail[96];
-            std::snprintf(detail, sizeof(detail), "%.2f km  \xC2\xB7  %d corners%s", c.length_m / 1000.0,
-                          c.corners, c.is_template ? "  \xC2\xB7  built in" : "");
-            if (row_item("track", c.name, detail, c.name == app.track.name, tx, y, w - half - gap)) load_track = c.name;
+            std::snprintf(detail, sizeof(detail), "%s  \xC2\xB7  updated %s", s.course_name.c_str(),
+                          s.updated_at.substr(0, 10).c_str());
+            if (row_item("tsetup", s.name, detail, s.name == app.loaded_track_setup_name, tx, y, w - half - gap)) {
+                load_setup = s.name;
+            }
             y += 42;
         }
         ImGui::SetCursorScreenPos(ImVec2(top.x, std::max(cars_bottom, y)));
         ImGui::Dummy(ImVec2(w, 0));
         if (!load_car.empty()) app.LoadSavedCar(load_car);
-        if (!load_track.empty()) app.LoadSavedTrack(load_track);
+        if (!load_setup.empty()) app.LoadTrackSetup(load_setup);
     }
     ui::EndCard();
 

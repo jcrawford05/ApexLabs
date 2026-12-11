@@ -3,6 +3,7 @@
 // (database/data/sample_*.json).
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -30,12 +31,33 @@ json TrackToJson(const Track& track);
 Track TrackFromJson(const json& course);
 bool SameSegments(const Track& a, const Track& b);
 
+// ---- Track Setup page conditions --------------------------------------------
+json WeatherToJson(const Weather& weather);
+Weather WeatherFromJson(const json& weather);
+json SurfaceToJson(const SurfaceSettings& surface);
+SurfaceSettings SurfaceFromJson(const json& surface);
+json SimulationToJson(const SimulationSettings& sim);
+SimulationSettings SimulationFromJson(const json& sim);
+
+// Named track setup preset: course + weather + surface + simulation.
+json TrackSetupToJson(
+    const std::string& name,
+    const Track& track,
+    const Weather& weather,
+    const SurfaceSettings& surface,
+    const SimulationSettings& sim);
+
 // ---- Runs (sample_run.json shape) -------------------------------------------
 json RunToJson(const RunResult& run, bool include_telemetry);
 RunResult RunFromJson(const json& run);
 
 // History row for Import / Export and Compare, from a Database::LoadRun result.
 RunSummary SummaryFromRunJson(const json& run);
+
+// "Name" -> "Name", or "Name 2" / "Name 3" … when `taken` returns true.
+std::string UniqueName(
+    const std::string& desired,
+    const std::function<bool(const std::string&)>& taken);
 
 // ---- File helpers -----------------------------------------------------------
 // "~/x" -> "$HOME/x". Other paths are returned unchanged.

@@ -38,9 +38,12 @@ struct Telemetry {
 struct RunResult {
     bool sample_data = true;
     bool saved = false;  // stored in the database under run_id
+    bool user_saved = false;  // explicit Save run (named + highlighted)
     int run_id = 0;
     int reference_run_id = 0;      // earlier run on this track (Compare shortcut)
     bool reference_is_pole = false;  // deltas are against the track's real pole lap
+    std::string display_name;  // user-facing name when user_saved
+    std::string track_setup_name;  // blank if no track setup was loaded
     std::string vehicle_name;
     std::string track_name;
     std::string engine_version;
@@ -58,10 +61,12 @@ struct RunResult {
     Telemetry telemetry;
 };
 
-// One row of run history for Import / Export and Comparison.
+// One row of run history for Run History and Comparison.
 struct RunSummary {
     int run_id = 0;
     std::string date;
+    std::string display_name;
+    std::string track_setup_name;
     std::string vehicle_name;
     std::string track_name;
     std::string weather_preset;
@@ -70,6 +75,8 @@ struct RunSummary {
     float lap_time_s = 0.0F;
     float top_speed_kmh = 0.0F;
     bool sample_data = false;
+    bool user_saved = false;
+    bool has_saved_car = false;  // false → history leaves the car column blank
     float sector_times_s[3] = {};
     std::vector<float> section_times_s;
     std::vector<std::pair<std::string, std::string>> setup;

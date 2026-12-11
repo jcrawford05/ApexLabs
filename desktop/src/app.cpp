@@ -241,11 +241,14 @@ void App::Frame() {
         case Screen::Results:
             DrawResultsScreen(*this);
             break;
-        case Screen::ImportExport:
-            DrawImportExportScreen(*this);
-            break;
         case Screen::Compare:
             DrawCompareScreen(*this);
+            break;
+        case Screen::RunHistory:
+            DrawRunHistoryScreen(*this);
+            break;
+        case Screen::ImportExport:
+            DrawImportExportScreen(*this);
             break;
         case Screen::Settings:
             DrawSettingsScreen(*this);
@@ -254,6 +257,8 @@ void App::Frame() {
             DrawHelpScreen(*this);
             break;
     }
+
+    DrawSaveNamePrompt();
     ImGui::End();
 
     const double now = ImGui::GetTime();
@@ -398,8 +403,9 @@ void DrawTopNav(App& app, const char* right_label) {
         {"Car Setup", Screen::CarSetup},
         {"Track Setup", Screen::TrackSetup},
         {"Results", Screen::Results},
-        {"Import / Export", Screen::ImportExport},
         {"Comparison", Screen::Compare},
+        {"Run History", Screen::RunHistory},
+        {"Import / Export", Screen::ImportExport},
         {"Settings", Screen::Settings},
         {"Help", Screen::Help},
     };

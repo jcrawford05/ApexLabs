@@ -471,9 +471,9 @@ void EmptyState(App& app) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ui::TextAt(dl, ImVec2(p.x, p.y + 40), Face::PlexSemiBold, 18, app::kText, "Not enough runs to compare");
     ui::TextAt(dl, ImVec2(p.x, p.y + 70), Face::PlexRegular, 13, app::kMuted,
-               "Run at least two simulations, or import runs on the Import / Export page.");
+               "Run at least two simulations, or open runs from Run History.");
     ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 100));
-    if (ui::Button("##goimport", "Go to Import / Export", ui::ButtonKind::Outline)) app.GoTo(Screen::ImportExport);
+    if (ui::Button("##gohistory", "Go to Run History", ui::ButtonKind::Outline)) app.GoTo(Screen::RunHistory);
 }
 
 }  // namespace

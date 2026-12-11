@@ -15,7 +15,7 @@ namespace apex::db {
 
 namespace {
 
-constexpr int kSchemaVersion = 4;  // matches PRAGMA user_version in schema.sql
+constexpr int kSchemaVersion = 6;  // matches PRAGMA user_version in schema.sql
 const char* const kCategories[] = {"aero", "engine", "tire", "chassis", "brakes"};
 
 // Placeholder regulation sets until the team sets real limits.
@@ -160,7 +160,10 @@ const char* kRunRowSql =
     "       (SELECT time_s FROM run_sectors WHERE run_id = r.run_id AND sector_number = 1),"
     "       (SELECT time_s FROM run_sectors WHERE run_id = r.run_id AND sector_number = 2),"
     "       (SELECT time_s FROM run_sectors WHERE run_id = r.run_id AND sector_number = 3),"
-    "       EXISTS (SELECT 1 FROM telemetry_samples WHERE run_id = r.run_id)"
+    "       EXISTS (SELECT 1 FROM telemetry_samples WHERE run_id = r.run_id),"
+    "       COALESCE(r.display_name, ''), r.is_user_saved,"
+    "       COALESCE(r.track_setup_name, ''),"
+    "       (r.car_id IS NOT NULL)"
     "  FROM simulation_runs r JOIN courses c ON c.course_id = r.course_id ";
 
 RunRow ReadRunRow(const Stmt& q) {
@@ -176,6 +179,10 @@ RunRow ReadRunRow(const Stmt& q) {
     r.top_speed_kmh = q.ColReal(8);
     for (int i = 0; i < 3; ++i) r.sector_times_s[i] = q.ColReal(9 + i);
     r.has_telemetry = q.ColInt(12) != 0;
+    r.display_name = q.ColText(13);
+    r.is_user_saved = q.ColInt(14) != 0;
+    r.track_setup_name = q.ColText(15);
+    r.has_saved_car = q.ColInt(16) != 0;
     return r;
 }
 
@@ -200,24 +207,66 @@ Database::Database(const std::string& db_path, const std::string& schema_sql_pat
         } else if (version < 3 || version > kSchemaVersion) {
             throw Error(db_path + " uses schema v" + std::to_string(version) + ", this build expects v" +
                         std::to_string(kSchemaVersion) + ". Delete it to start fresh.");
-        }
-        if (version == 3) {
-            // v4: track map geometry, reference lap, corner direction, elevation.
-            Exec("BEGIN");
-            try {
-                Exec("ALTER TABLE courses ADD COLUMN geometry_json TEXT"
-                     " CHECK (geometry_json IS NULL OR json_valid(geometry_json))");
-                Exec("ALTER TABLE courses ADD COLUMN reference_lap_json TEXT"
-                     " CHECK (reference_lap_json IS NULL OR json_valid(reference_lap_json))");
-                Exec("ALTER TABLE course_segments ADD COLUMN direction TEXT"
-                     " CHECK (direction IS NULL OR direction IN ('left', 'right'))");
-                Exec("ALTER TABLE course_segments ADD COLUMN elevation_start_m REAL");
-                Exec("ALTER TABLE course_segments ADD COLUMN elevation_end_m REAL");
-                Exec("PRAGMA user_version = 4");
-                Exec("COMMIT");
-            } catch (...) {
-                Exec("ROLLBACK");
-                throw;
+        } else {
+            if (version < 4) {
+                // v4: track map geometry, reference lap, corner direction, elevation.
+                Exec("BEGIN");
+                try {
+                    Exec("ALTER TABLE courses ADD COLUMN geometry_json TEXT"
+                         " CHECK (geometry_json IS NULL OR json_valid(geometry_json))");
+                    Exec("ALTER TABLE courses ADD COLUMN reference_lap_json TEXT"
+                         " CHECK (reference_lap_json IS NULL OR json_valid(reference_lap_json))");
+                    Exec("ALTER TABLE course_segments ADD COLUMN direction TEXT"
+                         " CHECK (direction IS NULL OR direction IN ('left', 'right'))");
+                    Exec("ALTER TABLE course_segments ADD COLUMN elevation_start_m REAL");
+                    Exec("ALTER TABLE course_segments ADD COLUMN elevation_end_m REAL");
+                    Exec("PRAGMA user_version = 4");
+                    Exec("COMMIT");
+                    version = 4;
+                } catch (...) {
+                    Exec("ROLLBACK");
+                    throw;
+                }
+            }
+            if (version < 5) {
+                // v5: track setups + named / highlighted runs.
+                Exec("BEGIN");
+                try {
+                    Exec("CREATE TABLE IF NOT EXISTS track_setups ("
+                         " track_setup_id INTEGER PRIMARY KEY,"
+                         " name TEXT NOT NULL UNIQUE,"
+                         " course_id INTEGER NOT NULL REFERENCES courses(course_id) ON DELETE RESTRICT,"
+                         " weather_json TEXT NOT NULL CHECK (json_valid(weather_json)),"
+                         " surface_json TEXT NOT NULL CHECK (json_valid(surface_json)),"
+                         " simulation_json TEXT NOT NULL CHECK (json_valid(simulation_json)),"
+                         " created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                         " updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+                    Exec("CREATE TRIGGER IF NOT EXISTS track_setups_touch AFTER UPDATE ON track_setups "
+                         "FOR EACH ROW WHEN NEW.updated_at = OLD.updated_at "
+                         "BEGIN UPDATE track_setups SET updated_at = CURRENT_TIMESTAMP "
+                         "WHERE track_setup_id = NEW.track_setup_id; END");
+                    Exec("ALTER TABLE simulation_runs ADD COLUMN display_name TEXT");
+                    Exec("ALTER TABLE simulation_runs ADD COLUMN is_user_saved INTEGER NOT NULL DEFAULT 0 "
+                         "CHECK (is_user_saved IN (0, 1))");
+                    Exec("PRAGMA user_version = 5");
+                    Exec("COMMIT");
+                    version = 5;
+                } catch (...) {
+                    Exec("ROLLBACK");
+                    throw;
+                }
+            }
+            if (version < 6) {
+                Exec("BEGIN");
+                try {
+                    Exec("ALTER TABLE simulation_runs ADD COLUMN track_setup_name TEXT");
+                    Exec("PRAGMA user_version = 6");
+                    Exec("COMMIT");
+                    version = 6;
+                } catch (...) {
+                    Exec("ROLLBACK");
+                    throw;
+                }
             }
         }
         Stmt q(db_, "SELECT component_type_id, name FROM component_types");
@@ -553,6 +602,11 @@ std::vector<CourseRow> Database::ListCourses() const {
 bool Database::DeleteCourse(const std::string& name) {
     auto id = IdByName("courses", "course_id", name);
     if (!id) return false;
+    Stmt setups(db_, "SELECT COUNT(*) FROM track_setups WHERE course_id = ?");
+    setups.Int(1, *id).Step();
+    if (setups.ColInt(0) > 0)
+        throw Error("Course \"" + name + "\" is used by " + std::to_string(setups.ColInt(0)) +
+                    " track setup(s). Delete those setups first.");
     Stmt runs(db_, "SELECT COUNT(*) FROM simulation_runs WHERE course_id = ?");
     runs.Int(1, *id).Step();
     if (runs.ColInt(0) > 0)
@@ -561,6 +615,122 @@ bool Database::DeleteCourse(const std::string& name) {
     Stmt q(db_, "DELETE FROM courses WHERE course_id = ?");
     q.Int(1, *id).Run();
     return true;
+}
+
+// ============================================================================
+// Track setups
+// ============================================================================
+
+bool Database::CarNameTaken(const std::string& name) const {
+    return IdByName("cars", "car_id", name).has_value();
+}
+
+bool Database::TrackSetupNameTaken(const std::string& name) const {
+    return IdByName("track_setups", "track_setup_id", name).has_value();
+}
+
+namespace {
+
+std::string CourseNameFromSetup(const json& setup) {
+    if (setup.contains("course") && setup["course"].is_string()) {
+        return setup["course"].get<std::string>();
+    }
+    if (setup.contains("track") && setup["track"].is_string()) {
+        return setup["track"].get<std::string>();
+    }
+    throw Error("A track setup needs a course name");
+}
+
+}  // namespace
+
+int64_t Database::SaveTrackSetup(const json& setup) {
+    const std::string name = Require(setup, "name", "The track setup").get<std::string>();
+    if (name.empty()) throw Error("A track setup needs a name");
+    if (TrackSetupNameTaken(name)) {
+        throw Error("Track setup \"" + name + "\" already exists. Choose a unique name.");
+    }
+    const std::string course_name = CourseNameFromSetup(setup);
+    auto course_id = IdByName("courses", "course_id", course_name);
+    if (!course_id) {
+        throw Error("Course \"" + course_name + "\" isn't saved in the database. Save the circuit first.");
+    }
+    const json weather = Require(setup, "weather", "Track setup \"" + name + "\"");
+    const json surface = Require(setup, "surface", "Track setup \"" + name + "\"");
+    const json simulation = Require(setup, "simulation", "Track setup \"" + name + "\"");
+
+    Stmt ins(db_,
+             "INSERT INTO track_setups (name, course_id, weather_json, surface_json, simulation_json)"
+             " VALUES (?, ?, ?, ?, ?)");
+    ins.Text(1, name)
+        .Int(2, *course_id)
+        .Text(3, weather.dump())
+        .Text(4, surface.dump())
+        .Text(5, simulation.dump())
+        .Run();
+    return sqlite3_last_insert_rowid(db_);
+}
+
+int64_t Database::UpdateTrackSetup(const std::string& name, const json& setup) {
+    auto id = IdByName("track_setups", "track_setup_id", name);
+    if (!id) throw Error("Track setup \"" + name + "\" isn't in the database.");
+    const std::string course_name = CourseNameFromSetup(setup);
+    auto course_id = IdByName("courses", "course_id", course_name);
+    if (!course_id) {
+        throw Error("Course \"" + course_name + "\" isn't saved in the database. Save the circuit first.");
+    }
+    const json weather = Require(setup, "weather", "Track setup \"" + name + "\"");
+    const json surface = Require(setup, "surface", "Track setup \"" + name + "\"");
+    const json simulation = Require(setup, "simulation", "Track setup \"" + name + "\"");
+    Stmt up(db_,
+            "UPDATE track_setups SET course_id = ?, weather_json = ?, surface_json = ?, simulation_json = ?"
+            " WHERE track_setup_id = ?");
+    up.Int(1, *course_id)
+        .Text(2, weather.dump())
+        .Text(3, surface.dump())
+        .Text(4, simulation.dump())
+        .Int(5, *id)
+        .Run();
+    return *id;
+}
+
+std::optional<json> Database::LoadTrackSetup(const std::string& name) const {
+    Stmt q(db_,
+           "SELECT t.track_setup_id, c.name, t.weather_json, t.surface_json, t.simulation_json, t.updated_at"
+           "  FROM track_setups t JOIN courses c ON c.course_id = t.course_id"
+           " WHERE t.name = ?");
+    q.Text(1, name);
+    if (!q.Step()) return std::nullopt;
+    return json{{"schema_version", 1},
+                {"name", name},
+                {"course", q.ColText(1)},
+                {"track", q.ColText(1)},
+                {"weather", json::parse(q.ColText(2))},
+                {"surface", json::parse(q.ColText(3))},
+                {"simulation", json::parse(q.ColText(4))},
+                {"updated_at", q.ColText(5)}};
+}
+
+std::vector<TrackSetupRow> Database::ListTrackSetups() const {
+    Stmt q(db_,
+           "SELECT t.track_setup_id, t.name, c.name, t.updated_at"
+           "  FROM track_setups t JOIN courses c ON c.course_id = t.course_id"
+           " ORDER BY t.name");
+    std::vector<TrackSetupRow> out;
+    while (q.Step()) {
+        TrackSetupRow r;
+        r.id = q.ColInt(0);
+        r.name = q.ColText(1);
+        r.course_name = q.ColText(2);
+        r.updated_at = q.ColText(3);
+        out.push_back(r);
+    }
+    return out;
+}
+
+bool Database::DeleteTrackSetup(const std::string& name) {
+    Stmt q(db_, "DELETE FROM track_setups WHERE name = ?");
+    q.Text(1, name).Run();
+    return sqlite3_changes(db_) > 0;
 }
 
 void Database::SaveTireCatalog(const json& catalog) {
@@ -614,11 +784,22 @@ int64_t Database::SaveRun(const json& run, const json& car, SaveRunOptions opts)
     if (car.contains("regulation") && car["regulation"].is_string())
         reg = IdByName("regulations", "regulation_id", car["regulation"].get<std::string>());
 
+    const bool user_saved =
+        run.contains("is_user_saved") && run["is_user_saved"].is_boolean() && run["is_user_saved"].get<bool>();
+    std::string display_name;
+    if (run.contains("display_name") && run["display_name"].is_string()) {
+        display_name = run["display_name"].get<std::string>();
+    }
+    std::string track_setup_name;
+    if (run.contains("track_setup_name") && run["track_setup_name"].is_string()) {
+        track_setup_name = run["track_setup_name"].get<std::string>();
+    }
+
     Stmt ins(db_,
              "INSERT INTO simulation_runs (run_id, car_id, course_id, regulation_id, engine_version, weather_preset,"
              "   air_temp_c, track_temp_c, humidity_pct, wind_kmh, rain_pct, lap_time_s, top_speed_kmh,"
-             "   top_speed_at_m, car_setup_snapshot, created_at)"
-             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+             "   top_speed_at_m, car_setup_snapshot, display_name, is_user_saved, track_setup_name, created_at)"
+             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     opts.keep_run_id ? ins.Json(1, Require(run, "run_id", "The run")) : ins.Null(1);
     ins.OptInt(2, IdByName("cars", "car_id", car_name))
         .Int(3, *course_id)
@@ -633,8 +814,19 @@ int64_t Database::SaveRun(const json& run, const json& car, SaveRunOptions opts)
         .Real(12, lap)
         .Json(13, run.value("top_speed_kmh", json()))
         .Json(14, run.value("top_speed_at_m", json()))
-        .Text(15, car.dump())
-        .Text(16, created);
+        .Text(15, car.dump());
+    if (display_name.empty()) {
+        ins.Null(16);
+    } else {
+        ins.Text(16, display_name);
+    }
+    ins.Int(17, user_saved ? 1 : 0);
+    if (track_setup_name.empty()) {
+        ins.Null(18);
+    } else {
+        ins.Text(18, track_setup_name);
+    }
+    ins.Text(19, created);
     try {
         ins.Run();
     } catch (const Error& e) {
@@ -699,11 +891,48 @@ int64_t Database::SaveRunForSavedCar(const json& run, SaveRunOptions opts) {
     return SaveRun(run, *car, opts);
 }
 
+bool Database::MarkRunUserSaved(int64_t run_id, const std::string& display_name) {
+    if (display_name.empty()) throw Error("A saved run needs a name");
+    Stmt up(db_, "UPDATE simulation_runs SET display_name = ?, is_user_saved = 1 WHERE run_id = ?");
+    up.Text(1, display_name).Int(2, run_id).Run();
+    return sqlite3_changes(db_) > 0;
+}
+
+bool Database::AttachRunCar(int64_t run_id, const json& car) {
+    const std::string car_name = Require(car, "name", "The car snapshot").get<std::string>();
+    auto car_id = IdByName("cars", "car_id", car_name);
+    if (!car_id) throw Error("Car \"" + car_name + "\" isn't saved in the database.");
+    Stmt up(db_, "UPDATE simulation_runs SET car_id = ?, car_setup_snapshot = ? WHERE run_id = ?");
+    up.Int(1, *car_id).Text(2, car.dump()).Int(3, run_id).Run();
+    return sqlite3_changes(db_) > 0;
+}
+
+bool Database::SetRunTrackSetupName(int64_t run_id, const std::string& track_setup_name) {
+    Stmt up(db_, "UPDATE simulation_runs SET track_setup_name = ? WHERE run_id = ?");
+    if (track_setup_name.empty()) {
+        up.Null(1);
+    } else {
+        up.Text(1, track_setup_name);
+    }
+    up.Int(2, run_id).Run();
+    return sqlite3_changes(db_) > 0;
+}
+
+bool Database::RunDisplayNameTaken(const std::string& display_name, int64_t except_run_id) const {
+    Stmt q(db_,
+           "SELECT 1 FROM simulation_runs WHERE is_user_saved = 1 AND display_name = ? AND run_id != ? LIMIT 1");
+    q.Text(1, display_name).Int(2, except_run_id);
+    return q.Step();
+}
+
 std::optional<json> Database::LoadRun(int64_t run_id) const {
     Stmt q(db_,
            "SELECT c.name, r.engine_version, substr(r.created_at, 1, 10), r.weather_preset, r.air_temp_c,"
            "       r.track_temp_c, r.humidity_pct, r.wind_kmh, r.rain_pct, r.lap_time_s, r.top_speed_kmh,"
-           "       r.top_speed_at_m, r.car_setup_snapshot, reg.name"
+           "       r.top_speed_at_m, r.car_setup_snapshot, reg.name,"
+           "       COALESCE(r.display_name, ''), r.is_user_saved,"
+           "       COALESCE(r.track_setup_name, ''),"
+           "       (r.car_id IS NOT NULL)"
            "  FROM simulation_runs r JOIN courses c ON c.course_id = r.course_id"
            "  LEFT JOIN regulations reg ON reg.regulation_id = r.regulation_id"
            " WHERE r.run_id = ?");
@@ -726,7 +955,11 @@ std::optional<json> Database::LoadRun(int64_t run_id) const {
               {"lap_time_s", q.ColReal(9)},
               {"top_speed_kmh", q.ColJson(10)},
               {"top_speed_at_m", q.ColJson(11)},
-              {"car_snapshot", snapshot}};
+              {"car_snapshot", snapshot},
+              {"display_name", q.ColText(14)},
+              {"is_user_saved", q.ColInt(15) != 0},
+              {"track_setup_name", q.ColText(16)},
+              {"has_saved_car", q.ColInt(17) != 0}};
 
     Stmt s(db_, "SELECT time_s, delta_s FROM run_sectors WHERE run_id = ? ORDER BY sector_number");
     s.Int(1, run_id);

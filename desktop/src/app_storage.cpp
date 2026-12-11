@@ -8,9 +8,12 @@
 #include <SDL3/SDL.h>
 
 #include "app.h"
+#include "imgui.h"
 #include "sample_model.h"
 #include "sim_bridge.h"
 #include "storage.h"
+#include "theme.h"
+#include "widgets.h"
 
 using nlohmann::json;
 using storage::ExpandHome;
@@ -390,6 +393,7 @@ void App::SelectTrack(const std::string& name) {
         if (auto course = db->LoadCourse(name)) {
             track = storage::TrackFromJson(*course);
             saved_track = track;
+            loaded_track_setup_name.clear();
         }
     } catch (const std::exception& e) {
         ShowToast(std::string("Couldn't load the track: ") + e.what(), 5.0);
@@ -401,6 +405,7 @@ void App::RefreshHistory() {
     history.clear();
     saved_cars.clear();
     saved_courses.clear();
+    saved_track_setups.clear();
     if (!db) {
         return;
     }
@@ -414,6 +419,7 @@ void App::RefreshHistory() {
         }
         saved_cars = db->ListCars();
         saved_courses = db->ListCourses();
+        saved_track_setups = db->ListTrackSetups();
     } catch (const std::exception& e) {
         ShowToast(std::string("Couldn't read the database: ") + e.what(), 5.0);
     }
@@ -421,6 +427,10 @@ void App::RefreshHistory() {
 
 json App::CurrentCarJson() const {
     return storage::VehicleToJson(vehicle, kRegulations[prefs.regulation]);
+}
+
+json App::CurrentTrackSetupJson(const std::string& name) const {
+    return storage::TrackSetupToJson(name, track, weather, surface, sim);
 }
 
 // Saves the current track, or confirms the saved copy matches it (built-in
@@ -501,6 +511,7 @@ void App::RunSimulation() {
     }
 
     run = next;
+    run.track_setup_name = loaded_track_setup_name;
     run_car = CurrentCarJson();
     GoTo(Screen::Results);
 
@@ -508,7 +519,7 @@ void App::RunSimulation() {
         if (SaveCurrentRun()) {
             ShowToast(
                 "Run #" + std::to_string(run.run_id) +
-                    " saved. It uses sample lap data until the physics engine is connected.",
+                    " autosaved. Use Save run to name and highlight it.",
                 4.5);
         }
     } else if (!db) {
@@ -524,8 +535,11 @@ bool App::SaveCurrentRun() {
         return false;
     }
     if (run.saved) {
-        ShowToast("Run #" + std::to_string(run.run_id) + " is already saved.");
         return true;
+    }
+    if (run.sections.empty() && run.lap_time_s <= 0.0F) {
+        ShowToast("Nothing to save yet. Run a simulation first.", 4.0);
+        return false;
     }
     if (run_car.is_null()) {
         run_car = CurrentCarJson();
@@ -537,14 +551,20 @@ bool App::SaveCurrentRun() {
         return false;
     }
     try {
-        try {
-            db->SaveCar(run_car);
-        } catch (const apex::db::Error&) {
-            // A read-only car can't be updated; the run keeps its own snapshot.
+        // Do not upsert the car into the library here. Runs always keep a
+        // car_setup_snapshot; car_id is only set if that name already exists
+        // (e.g. the user used Save Vehicle / Load Vehicle).
+        json payload = storage::RunToJson(run, /*include_telemetry=*/true);
+        payload["is_user_saved"] = false;
+        payload["display_name"] = nullptr;
+        if (run.track_setup_name.empty()) {
+            payload["track_setup_name"] = nullptr;
+        } else {
+            payload["track_setup_name"] = run.track_setup_name;
         }
-        const json payload = storage::RunToJson(run, /*include_telemetry=*/true);
         run.run_id = static_cast<int>(db->SaveRun(payload, run_car));
         run.saved = true;
+        run.user_saved = false;
         if (const int keep = KeepTelemetryRuns(prefs.keep_telemetry); keep > 0) {
             db->TrimTelemetry(keep);
         }
@@ -553,7 +573,7 @@ bool App::SaveCurrentRun() {
         Log(*this, std::string("Run not saved: ") + e.what(), false);
         return false;
     }
-    Log(*this, "Saved run #" + std::to_string(run.run_id) + ".", true);
+    Log(*this, "Autosaved run #" + std::to_string(run.run_id) + ".", true);
     RefreshHistory();
     return true;
 }
@@ -570,6 +590,9 @@ void App::OpenRun(int run_id) {
         }
         RunResult loaded = storage::RunFromJson(*full);
         loaded.saved = true;
+        loaded.user_saved = full->value("is_user_saved", false);
+        loaded.display_name = full->value("display_name", std::string());
+        loaded.track_setup_name = full->value("track_setup_name", std::string());
         // Reference: the run's stored deltas don't name one; use the run just
         // before it on the same track for the Compare shortcut.
         loaded.reference_run_id = 0;
@@ -622,30 +645,337 @@ bool App::DeleteRun(int run_id) {
 
 // ---- Cars and tracks -------------------------------------------------------------
 
-void App::SaveSetup() {
-    saved_vehicle = vehicle;
-    saved_track = track;
-    saved_weather = weather;
-    saved_surface = surface;
-    saved_sim = sim;
+void App::BeginSaveVehicle() {
     if (!db) {
-        ShowToast("Setup kept for this session. No database is open, so it isn't saved to disk.", 4.0);
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
         return;
     }
-    std::string track_error;
-    try {
-        db->SaveCar(CurrentCarJson());
-    } catch (const std::exception& e) {
-        ShowToast(std::string("Couldn't save the car: ") + e.what(), 5.0);
+    save_prompt = SavePromptKind::Vehicle;
+    save_prompt_hint = "Saved under a unique name in the vehicle library.";
+    const std::string suggested = storage::UniqueName(vehicle.name.empty() ? "New Vehicle" : vehicle.name,
+                                                      [&](const std::string& n) {
+                                                          return n != vehicle.name && db->CarNameTaken(n);
+                                                      });
+    std::snprintf(save_name_buf, sizeof(save_name_buf), "%s", suggested.c_str());
+}
+
+void App::BeginSaveTrackSetup() {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
         return;
     }
-    const bool track_ok = EnsureTrackSaved(&track_error);
-    RefreshHistory();
-    if (track_ok) {
-        ShowToast("Saved \"" + vehicle.name + "\" and \"" + track.name + "\".");
+    save_prompt = SavePromptKind::TrackSetup;
+    save_prompt_hint = "Saves circuit, weather, surface, and simulation as one preset.";
+    std::string base = loaded_track_setup_name;
+    if (base.empty()) {
+        base = track.name.empty() ? "New Track Setup" : (track.name + " setup");
+    }
+    const std::string suggested = storage::UniqueName(base, [&](const std::string& n) {
+        return n != loaded_track_setup_name && db->TrackSetupNameTaken(n);
+    });
+    std::snprintf(save_name_buf, sizeof(save_name_buf), "%s", suggested.c_str());
+}
+
+void App::BeginSaveRun() {
+    if (!db) {
+        ShowToast("No database is open. Check Settings > Data & storage.", 4.0);
+        return;
+    }
+    if (run.sections.empty() && run.lap_time_s <= 0.0F) {
+        ShowToast("Nothing to save yet. Run a simulation first.", 4.0);
+        return;
+    }
+    save_prompt = SavePromptKind::Run;
+    save_prompt_offer_vehicle = !db->CarNameTaken(vehicle.name);
+    save_prompt_offer_track = run.track_setup_name.empty();
+    if (save_prompt_offer_vehicle || save_prompt_offer_track) {
+        save_prompt_hint =
+            "Saving vehicle and track configurations is optional. The run will still be "
+            "displayed under run history, but the names of the vehicle and track will be empty.";
     } else {
-        ShowToast("Car saved. Track not saved: " + track_error, 5.0);
+        save_prompt_hint = "Names this run and highlights it in Run history.";
     }
+    const std::string base =
+        run.display_name.empty() ? "New Run" : run.display_name;
+    const int except_id = run.saved ? run.run_id : 0;
+    const std::string suggested = storage::UniqueName(base, [&](const std::string& n) {
+        return db->RunDisplayNameTaken(n, except_id);
+    });
+    std::snprintf(save_name_buf, sizeof(save_name_buf), "%s", suggested.c_str());
+    save_vehicle_name_buf[0] = '\0';
+    save_track_name_buf[0] = '\0';
+}
+
+void App::CancelSavePrompt() {
+    save_prompt = SavePromptKind::None;
+    save_prompt_hint.clear();
+    save_prompt_offer_vehicle = false;
+    save_prompt_offer_track = false;
+    save_vehicle_name_buf[0] = '\0';
+    save_track_name_buf[0] = '\0';
+}
+
+namespace {
+
+std::string TrimName(std::string name) {
+    while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) {
+        name.pop_back();
+    }
+    size_t start = 0;
+    while (start < name.size() && (name[start] == ' ' || name[start] == '\t')) {
+        ++start;
+    }
+    return name.substr(start);
+}
+
+}  // namespace
+
+bool App::ConfirmSavePrompt() {
+    if (save_prompt == SavePromptKind::None || !db) {
+        CancelSavePrompt();
+        return false;
+    }
+    std::string name = TrimName(save_name_buf);
+    if (name.empty()) {
+        ShowToast("Enter a name to save.", 3.0);
+        return false;
+    }
+
+    const SavePromptKind kind = save_prompt;
+    try {
+        if (kind == SavePromptKind::Vehicle) {
+            const std::string unique = storage::UniqueName(name, [&](const std::string& n) {
+                return n != vehicle.name && db->CarNameTaken(n);
+            });
+            vehicle.name = unique;
+            json car = CurrentCarJson();
+            db->SaveCar(car);
+            saved_vehicle = vehicle;
+            RefreshHistory();
+            CancelSavePrompt();
+            if (unique != name) {
+                ShowToast("\"" + name + "\" was taken — saved as \"" + unique + "\".", 4.0);
+            } else {
+                ShowToast("Saved vehicle \"" + unique + "\".");
+            }
+            Log(*this, "Saved vehicle \"" + unique + "\".", true);
+            return true;
+        }
+
+        if (kind == SavePromptKind::TrackSetup) {
+            std::string course_error;
+            if (!EnsureTrackSaved(&course_error)) {
+                ShowToast(course_error, 5.0);
+                return false;
+            }
+            const std::string unique = storage::UniqueName(name, [&](const std::string& n) {
+                return n != loaded_track_setup_name && db->TrackSetupNameTaken(n);
+            });
+            json payload = CurrentTrackSetupJson(unique);
+            if (loaded_track_setup_name == unique && db->TrackSetupNameTaken(unique)) {
+                db->UpdateTrackSetup(unique, payload);
+            } else {
+                db->SaveTrackSetup(payload);
+            }
+            loaded_track_setup_name = unique;
+            saved_track = track;
+            saved_weather = weather;
+            saved_surface = surface;
+            saved_sim = sim;
+            RefreshHistory();
+            CancelSavePrompt();
+            if (unique != name) {
+                ShowToast("\"" + name + "\" was taken — saved as \"" + unique + "\".", 4.0);
+            } else {
+                ShowToast("Saved track setup \"" + unique + "\".");
+            }
+            Log(*this, "Saved track setup \"" + unique + "\".", true);
+            return true;
+        }
+
+        if (kind == SavePromptKind::Run) {
+            const std::string vehicle_name = TrimName(save_vehicle_name_buf);
+            const std::string track_name = TrimName(save_track_name_buf);
+            if (save_prompt_offer_vehicle && !vehicle_name.empty()) {
+                const std::string unique_car = storage::UniqueName(vehicle_name, [&](const std::string& n) {
+                    return db->CarNameTaken(n);
+                });
+                vehicle.name = unique_car;
+                run_car = CurrentCarJson();
+                db->SaveCar(run_car);
+                saved_vehicle = vehicle;
+                run.vehicle_name = unique_car;
+            }
+            if (save_prompt_offer_track && !track_name.empty()) {
+                std::string course_error;
+                if (!EnsureTrackSaved(&course_error)) {
+                    ShowToast(course_error, 5.0);
+                    return false;
+                }
+                const std::string unique_track = storage::UniqueName(track_name, [&](const std::string& n) {
+                    return db->TrackSetupNameTaken(n);
+                });
+                json payload = CurrentTrackSetupJson(unique_track);
+                db->SaveTrackSetup(payload);
+                loaded_track_setup_name = unique_track;
+                run.track_setup_name = unique_track;
+                saved_track = track;
+                saved_weather = weather;
+                saved_surface = surface;
+                saved_sim = sim;
+            }
+
+            const int except_id = run.saved ? run.run_id : 0;
+            const std::string unique = storage::UniqueName(name, [&](const std::string& n) {
+                return db->RunDisplayNameTaken(n, except_id);
+            });
+            if (!run.saved) {
+                if (!SaveCurrentRun()) {
+                    return false;
+                }
+            }
+            if (!db->MarkRunUserSaved(run.run_id, unique)) {
+                ShowToast("Couldn't mark the run as saved.", 4.0);
+                return false;
+            }
+            if (save_prompt_offer_vehicle && !vehicle_name.empty()) {
+                db->AttachRunCar(run.run_id, run_car.is_null() ? CurrentCarJson() : run_car);
+            }
+            if (save_prompt_offer_track && !run.track_setup_name.empty()) {
+                db->SetRunTrackSetupName(run.run_id, run.track_setup_name);
+            }
+            run.display_name = unique;
+            run.user_saved = true;
+            run.saved = true;
+            RefreshHistory();
+            CancelSavePrompt();
+            if (unique != name) {
+                ShowToast("\"" + name + "\" was taken — saved as \"" + unique + "\".", 4.0);
+            } else {
+                ShowToast("Saved run \"" + unique + "\" (#" + std::to_string(run.run_id) + ").");
+            }
+            Log(*this, "Named run #" + std::to_string(run.run_id) + " \"" + unique + "\".", true);
+            return true;
+        }
+    } catch (const std::exception& e) {
+        ShowToast(std::string("Couldn't save: ") + e.what(), 5.0);
+        return false;
+    }
+    CancelSavePrompt();
+    return false;
+}
+
+void App::DrawSaveNamePrompt() {
+    if (save_prompt == SavePromptKind::None) {
+        return;
+    }
+    const char* title = "Save";
+    if (save_prompt == SavePromptKind::Vehicle) {
+        title = "Save vehicle";
+    } else if (save_prompt == SavePromptKind::TrackSetup) {
+        title = "Save track setup";
+    } else if (save_prompt == SavePromptKind::Run) {
+        title = "Save run";
+    }
+
+    if (!ImGui::IsPopupOpen("##save_name_prompt")) {
+        ImGui::OpenPopup("##save_name_prompt");
+    }
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::setup::kPanel);
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 160));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0F, 20.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0F);
+    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5F, 0.5F));
+    const float modal_w =
+        (save_prompt == SavePromptKind::Run &&
+         (save_prompt_offer_vehicle || save_prompt_offer_track))
+            ? 520.0F
+            : 420.0F;
+    ImGui::SetNextWindowSize(ImVec2(modal_w, 0.0F), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal(
+            "##save_name_prompt",
+            nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        ui::Text(theme::Face::SpaceBold, 20.0F, theme::setup::kTitle, title);
+        ui::Space(6.0F);
+        if (!save_prompt_hint.empty()) {
+            ui::TextWrapped(
+                theme::Face::PlexRegular, 12.0F, theme::Hex(0x737A84), save_prompt_hint.c_str());
+            ui::Space(12.0F);
+        }
+
+        auto name_field = [](const char* label, char* buf, size_t buf_size, bool* enter_out) {
+            ui::Text(theme::Face::PlexSemiBold, 11.0F, theme::Hex(0x9A9AA3), label);
+            ui::Space(6.0F);
+            ImGui::PushItemWidth(-1.0F);
+            ImGui::PushFont(theme::Font(theme::Face::PlexSemiBold, 14.0F));
+            const bool enter = ImGui::InputText(
+                "##field",
+                buf,
+                buf_size,
+                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+            ImGui::PopFont();
+            ImGui::PopItemWidth();
+            if (enter_out && enter) {
+                *enter_out = true;
+            }
+        };
+
+        bool enter = false;
+        if (save_prompt == SavePromptKind::Run) {
+            ImGui::PushID("run");
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            name_field("RUN NAME", save_name_buf, sizeof(save_name_buf), &enter);
+            ImGui::PopID();
+            if (save_prompt_offer_vehicle) {
+                ui::Space(12.0F);
+                ImGui::PushID("vehicle");
+                name_field(
+                    "VEHICLE NAME (OPTIONAL)",
+                    save_vehicle_name_buf,
+                    sizeof(save_vehicle_name_buf),
+                    nullptr);
+                ImGui::PopID();
+            }
+            if (save_prompt_offer_track) {
+                ui::Space(12.0F);
+                ImGui::PushID("track");
+                name_field(
+                    "TRACK SETUP NAME (OPTIONAL)",
+                    save_track_name_buf,
+                    sizeof(save_track_name_buf),
+                    nullptr);
+                ImGui::PopID();
+            }
+        } else {
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            name_field("NAME", save_name_buf, sizeof(save_name_buf), &enter);
+        }
+        ui::Space(16.0F);
+        const float btn_w = 110.0F;
+        if (ui::Button("##save_cancel", "Cancel", ui::ButtonKind::Outline, 13.0F, 12.0F, 8.0F)) {
+            CancelSavePrompt();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine(0.0F, 10.0F);
+        ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - btn_w);
+        if (ui::Button("##save_ok", "Save", ui::ButtonKind::Primary, 13.0F, 12.0F, 8.0F) || enter) {
+            if (ConfirmSavePrompt()) {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        if (save_prompt == SavePromptKind::None) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
 }
 
 void App::LoadSavedCar(const std::string& name) {
@@ -666,7 +996,39 @@ void App::LoadSavedTrack(const std::string& name) {
     if (auto course = db->LoadCourse(name)) {
         track = storage::TrackFromJson(*course);
         saved_track = track;
-        ShowToast("Loaded track \"" + name + "\".");
+        loaded_track_setup_name.clear();
+        ShowToast("Loaded circuit \"" + name + "\".");
+    }
+}
+
+void App::LoadTrackSetup(const std::string& name) {
+    if (!db) {
+        return;
+    }
+    try {
+        auto setup = db->LoadTrackSetup(name);
+        if (!setup) {
+            ShowToast("Track setup \"" + name + "\" isn't in the database.");
+            return;
+        }
+        const std::string course_name = setup->value("course", setup->value("track", std::string()));
+        auto course = db->LoadCourse(course_name);
+        if (!course) {
+            ShowToast("Circuit \"" + course_name + "\" for this setup is missing.", 5.0);
+            return;
+        }
+        track = storage::TrackFromJson(*course);
+        weather = storage::WeatherFromJson(setup->value("weather", json::object()));
+        surface = storage::SurfaceFromJson(setup->value("surface", json::object()));
+        sim = storage::SimulationFromJson(setup->value("simulation", json::object()));
+        saved_track = track;
+        saved_weather = weather;
+        saved_surface = surface;
+        saved_sim = sim;
+        loaded_track_setup_name = name;
+        ShowToast("Loaded track setup \"" + name + "\".");
+    } catch (const std::exception& e) {
+        ShowToast(std::string("Couldn't load track setup: ") + e.what(), 5.0);
     }
 }
 

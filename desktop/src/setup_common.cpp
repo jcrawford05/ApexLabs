@@ -246,4 +246,59 @@ void ConsumeHelpRequest(App& app, bool open_help, const char* topic) {
     }
 }
 
+bool LoadPickerPill(
+    const char* id,
+    const char* pill_label,
+    const std::vector<std::string>& names,
+    const char* empty_message,
+    std::string* chosen) {
+    ImGui::PushID(id);
+    bool picked = false;
+    if (ui::Pill("##load_pill", pill_label, false)) {
+        ImGui::OpenPopup("##load_list");
+    }
+    constexpr float kMenuWidth = 260.0F;
+    ImGui::SetNextWindowSize(ImVec2(kMenuWidth, 0.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0F, 8.0F));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0F, 2.0F));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, setup::kPanel);
+    if (ImGui::BeginPopup("##load_list")) {
+        if (names.empty()) {
+            ui::Text(Face::PlexRegular, 12.0F, setup::kMuted, empty_message);
+        } else {
+            ImDrawList* draw_list = ImGui::GetWindowDrawList();
+            for (size_t i = 0; i < names.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                const ImVec2 item_pos = ImGui::GetCursorScreenPos();
+                bool hovered = false;
+                if (ui::HitArea("##item", ImVec2(kMenuWidth - 16.0F, 32.0F), &hovered)) {
+                    *chosen = names[i];
+                    picked = true;
+                    ImGui::CloseCurrentPopup();
+                }
+                if (hovered) {
+                    draw_list->AddRectFilled(
+                        item_pos,
+                        ImVec2(item_pos.x + kMenuWidth - 16.0F, item_pos.y + 32.0F),
+                        Hex(0x1B1111),
+                        6.0F);
+                }
+                ui::TextAt(
+                    draw_list,
+                    ImVec2(item_pos.x + 10.0F, item_pos.y + 8.0F),
+                    Face::PlexSemiBold,
+                    12.0F,
+                    setup::kTitle,
+                    names[i].c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    ImGui::PopID();
+    return picked;
+}
+
 }  // namespace setup_ui

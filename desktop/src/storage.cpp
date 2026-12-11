@@ -184,6 +184,121 @@ Vehicle VehicleFromJson(const json& car) {
     return v;
 }
 
+// ---- Track Setup conditions --------------------------------------------------
+
+WeatherPreset WeatherPresetFromName(const std::string& name) {
+    if (name == "Overcast") {
+        return WeatherPreset::Overcast;
+    }
+    if (name == "Light rain" || name == "Light Rain" || name == "light_rain") {
+        return WeatherPreset::LightRain;
+    }
+    if (name == "Wet" || name == "wet") {
+        return WeatherPreset::Wet;
+    }
+    return WeatherPreset::Dry;
+}
+
+json WeatherToJson(const Weather& weather) {
+    return {
+        {"preset", WeatherPresetName(weather.preset)},
+        {"air_c", weather.air_c},
+        {"track_c", weather.track_c},
+        {"humidity_pct", weather.humidity_pct},
+        {"wind_kmh", weather.wind_kmh},
+        {"rain_pct", weather.rain_pct},
+    };
+}
+
+Weather WeatherFromJson(const json& weather) {
+    Weather out;
+    out.preset = WeatherPresetFromName(Str(weather, "preset", "Dry"));
+    out.air_c = Num(weather, "air_c", out.air_c);
+    out.track_c = Num(weather, "track_c", out.track_c);
+    out.humidity_pct = Num(weather, "humidity_pct", out.humidity_pct);
+    out.wind_kmh = Num(weather, "wind_kmh", out.wind_kmh);
+    out.rain_pct = Num(weather, "rain_pct", out.rain_pct);
+    return out;
+}
+
+json SurfaceToJson(const SurfaceSettings& surface) {
+    return {
+        {"grip_state", surface.grip_state},
+        {"roughness_pct", surface.roughness_pct},
+        {"track_evolution", surface.track_evolution},
+    };
+}
+
+SurfaceSettings SurfaceFromJson(const json& surface) {
+    SurfaceSettings out;
+    out.grip_state = static_cast<int>(Num(surface, "grip_state", static_cast<float>(out.grip_state)));
+    out.roughness_pct = Num(surface, "roughness_pct", out.roughness_pct);
+    if (surface.contains("track_evolution") && surface["track_evolution"].is_boolean()) {
+        out.track_evolution = surface["track_evolution"].get<bool>();
+    }
+    return out;
+}
+
+json SimulationToJson(const SimulationSettings& sim) {
+    return {
+        {"laps", sim.laps},
+        {"start", sim.start},
+        {"fuel_kg", sim.fuel_kg},
+    };
+}
+
+SimulationSettings SimulationFromJson(const json& sim) {
+    SimulationSettings out;
+    out.laps = static_cast<int>(Num(sim, "laps", static_cast<float>(out.laps)));
+    out.start = static_cast<int>(Num(sim, "start", static_cast<float>(out.start)));
+    out.fuel_kg = Num(sim, "fuel_kg", out.fuel_kg);
+    return out;
+}
+
+json TrackSetupToJson(
+    const std::string& name,
+    const Track& track,
+    const Weather& weather,
+    const SurfaceSettings& surface,
+    const SimulationSettings& sim) {
+    return {
+        {"schema_version", 1},
+        {"name", name},
+        {"course", track.name},
+        {"track", track.name},
+        {"weather", WeatherToJson(weather)},
+        {"surface", SurfaceToJson(surface)},
+        {"simulation", SimulationToJson(sim)},
+    };
+}
+
+std::string UniqueName(
+    const std::string& desired,
+    const std::function<bool(const std::string&)>& taken) {
+    std::string base = desired;
+    while (!base.empty() && (base.back() == ' ' || base.back() == '\t')) {
+        base.pop_back();
+    }
+    size_t start = 0;
+    while (start < base.size() && (base[start] == ' ' || base[start] == '\t')) {
+        ++start;
+    }
+    base = base.substr(start);
+    if (base.empty()) {
+        base = "Untitled";
+    }
+    if (!taken(base)) {
+        return base;
+    }
+    for (int n = 2; n < 10000; ++n) {
+        const std::string candidate = base + " " + std::to_string(n);
+        if (!taken(candidate)) {
+            return candidate;
+        }
+    }
+    return base + " copy";
+}
+
 // ---- Tracks ------------------------------------------------------------------
 
 json TrackToJson(const Track& track) {
@@ -374,6 +489,9 @@ json RunToJson(const RunResult& run, bool include_telemetry) {
         {"vehicle", run.vehicle_name},
         {"track", run.track_name},
         {"engine_version", run.engine_version},
+        {"display_name", run.display_name},
+        {"is_user_saved", run.user_saved},
+        {"track_setup_name", run.track_setup_name},
         {"weather",
          {{"preset", run.weather_preset}, {"air_c", run.air_c}, {"track_c", run.track_c}}},
         {"lap_time_s", run.lap_time_s},
@@ -410,6 +528,10 @@ RunResult RunFromJson(const json& j) {
         j.contains("reference_run_id") && j["reference_run_id"].is_number()
             ? j["reference_run_id"].get<int>()
             : 0;
+    run.display_name = Str(j, "display_name", "");
+    run.user_saved = j.contains("is_user_saved") && j["is_user_saved"].is_boolean() &&
+        j["is_user_saved"].get<bool>();
+    run.track_setup_name = Str(j, "track_setup_name", "");
     run.vehicle_name = Str(j, "vehicle", "");
     run.track_name = Str(j, "track", "");
     run.engine_version = Str(j, "engine_version", "");
@@ -467,6 +589,8 @@ RunSummary SummaryFromRunJson(const json& j) {
     RunSummary s;
     s.run_id = run.run_id;
     s.date = Str(j, "date", "");
+    s.display_name = run.display_name;
+    s.track_setup_name = run.track_setup_name;
     s.vehicle_name = run.vehicle_name;
     s.track_name = run.track_name;
     s.weather_preset = run.weather_preset;
@@ -475,6 +599,9 @@ RunSummary SummaryFromRunJson(const json& j) {
     s.lap_time_s = run.lap_time_s;
     s.top_speed_kmh = run.top_speed_kmh;
     s.sample_data = run.sample_data;
+    s.user_saved = run.user_saved;
+    s.has_saved_car = j.contains("has_saved_car") && j["has_saved_car"].is_boolean() &&
+        j["has_saved_car"].get<bool>();
     for (int i = 0; i < 3; ++i) {
         s.sector_times_s[i] = run.sector_times_s[i];
     }

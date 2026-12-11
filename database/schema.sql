@@ -1,4 +1,4 @@
--- Apex Labs database schema (v4): the team spreadsheet "Apex_Labs_Database_Schema.xlsx",
+-- Apex Labs database schema (v5): the team spreadsheet "Apex_Labs_Database_Schema.xlsx",
 -- written for SQLite (the database ships inside the app as one file).
 --
 -- Type mapping from the spreadsheet's MySQL notation:
@@ -11,8 +11,11 @@
 --
 -- Choices the spreadsheet leaves open are marked "-- added:" below.
 -- Every connection must run `PRAGMA foreign_keys = ON;` (SQLite leaves it off by default).
+--
+-- v5: named track setups (course + conditions), and user-named / highlighted runs.
+-- v6: store the track setup name used for a run (may be blank).
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 6;
 
 -- ---------------------------------------------------------------------------
 CREATE TABLE regulations (
@@ -121,9 +124,29 @@ BEGIN
 END;
 
 -- ---------------------------------------------------------------------------
+-- Named Track Setup page presets: circuit layout + weather/surface/simulation.
+-- Distinct from `courses`, which store layout geometry only.
+CREATE TABLE track_setups (
+    track_setup_id    INTEGER PRIMARY KEY,
+    name              TEXT NOT NULL UNIQUE,
+    course_id         INTEGER NOT NULL REFERENCES courses(course_id) ON DELETE RESTRICT,
+    weather_json      TEXT NOT NULL CHECK (json_valid(weather_json)),
+    surface_json      TEXT NOT NULL CHECK (json_valid(surface_json)),
+    simulation_json   TEXT NOT NULL CHECK (json_valid(simulation_json)),
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TRIGGER track_setups_touch AFTER UPDATE ON track_setups
+FOR EACH ROW WHEN NEW.updated_at = OLD.updated_at
+BEGIN UPDATE track_setups SET updated_at = CURRENT_TIMESTAMP WHERE track_setup_id = NEW.track_setup_id; END;
+
+-- ---------------------------------------------------------------------------
 -- A run's car may later be edited or deleted; car_setup_snapshot keeps exactly
 -- what it ran with. Courses are not snapshotted, so a course with runs can't be
 -- deleted (its segment results point at its segments).
+-- display_name / is_user_saved: autosave keeps a run in history; an explicit
+-- "Save run" names it and marks it for highlighting in the UI.
 CREATE TABLE simulation_runs (
     run_id              INTEGER PRIMARY KEY,
     car_id              INTEGER REFERENCES cars(car_id) ON DELETE SET NULL,
@@ -140,6 +163,9 @@ CREATE TABLE simulation_runs (
     top_speed_kmh       REAL CHECK (top_speed_kmh IS NULL OR top_speed_kmh >= 0),
     top_speed_at_m      REAL CHECK (top_speed_at_m IS NULL OR top_speed_at_m >= 0),
     car_setup_snapshot  TEXT NOT NULL CHECK (json_valid(car_setup_snapshot)),
+    display_name        TEXT,                                                      -- added v5
+    is_user_saved       INTEGER NOT NULL DEFAULT 0 CHECK (is_user_saved IN (0, 1)), -- added v5
+    track_setup_name    TEXT,                                                      -- added v6: blank if none loaded
     created_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

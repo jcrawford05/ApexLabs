@@ -46,14 +46,24 @@ struct CourseRow {
     bool is_template = false;
 };
 
+// Named Track Setup page preset (circuit + weather + surface + simulation).
+struct TrackSetupRow {
+    int64_t id = 0;
+    std::string name, course_name, updated_at;
+};
+
 // One run, as the Compare screen and history list show it.
 struct RunRow {
     int64_t run_id = 0;
     std::string date, car_name, course_name, weather_preset;  // weather as shown: "Light rain"
+    std::string display_name;       // empty unless the user named this run
+    std::string track_setup_name;   // empty if no track setup was loaded for the run
     double air_c = 0, track_c = 0;
     double lap_time_s = 0, top_speed_kmh = 0;
     double sector_times_s[3] = {};
     bool has_telemetry = false;
+    bool is_user_saved = false;  // explicit Save run (highlighted in history)
+    bool has_saved_car = false;  // run.car_id linked to a library car
 };
 
 struct RunFilter {
@@ -106,6 +116,18 @@ public:
     std::vector<CourseRow> ListCourses() const;
     bool DeleteCourse(const std::string& name);  // refused while runs use it
 
+    // ---- Track setups (Track Setup page presets) ----------------------------
+    // Inserts a new named preset. name must be unique (throws if taken).
+    // JSON shape: { "name", "course" | "track", "weather", "surface", "simulation" }.
+    int64_t SaveTrackSetup(const json& setup);
+    // Replaces an existing preset's contents; keeps the same name/id.
+    int64_t UpdateTrackSetup(const std::string& name, const json& setup);
+    std::optional<json> LoadTrackSetup(const std::string& name) const;
+    std::vector<TrackSetupRow> ListTrackSetups() const;
+    bool DeleteTrackSetup(const std::string& name);
+    bool TrackSetupNameTaken(const std::string& name) const;
+    bool CarNameTaken(const std::string& name) const;
+
     // ---- Parts catalog (tire_catalog.json) ----------------------------------
     void SaveTireCatalog(const json& catalog);
 
@@ -113,9 +135,17 @@ public:
     // Saves a finished run (sample_run.json shape, or a history entry with only
     // section_times_s). run["track"] must name a saved course. The car JSON is
     // stored with the run as car_setup_snapshot.
+    // Optional run["display_name"] and run["is_user_saved"] mark a named save.
     int64_t SaveRun(const json& run, const json& car, SaveRunOptions opts = {});
     // Same, snapshotting the saved car named in run["vehicle"].
     int64_t SaveRunForSavedCar(const json& run, SaveRunOptions opts = {});
+    // Marks an existing (often autosaved) run as user-saved with a display name.
+    bool MarkRunUserSaved(int64_t run_id, const std::string& display_name);
+    // After optionally saving a car during Save run: link car_id + refresh snapshot.
+    bool AttachRunCar(int64_t run_id, const json& car);
+    // After optionally saving a track setup during Save run.
+    bool SetRunTrackSetupName(int64_t run_id, const std::string& track_setup_name);
+    bool RunDisplayNameTaken(const std::string& display_name, int64_t except_run_id = 0) const;
     // Full run in sample_run.json shape, plus "car_snapshot".
     std::optional<json> LoadRun(int64_t run_id) const;
     std::vector<RunRow> ListRuns(const RunFilter& filter = {}) const;  // newest first

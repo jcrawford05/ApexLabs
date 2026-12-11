@@ -601,10 +601,13 @@ void DrawCarSetupScreen(App& app) {
         ui::TextSize(Face::PlexSemiBold, 16.0F, track_label).x + 36.0F);
     const float reset_width =
         ui::TextSize(Face::PlexSemiBold, 10.0F, "RESET").x + 24.0F;
+    const float load_width =
+        ui::TextSize(Face::PlexSemiBold, 10.0F, "LOAD VEHICLE").x + 24.0F;
     const float save_width =
-        ui::TextSize(Face::PlexSemiBold, 10.0F, "SAVE SETUP").x + 24.0F;
+        ui::TextSize(Face::PlexSemiBold, 10.0F, "SAVE VEHICLE").x + 24.0F;
     const float header_actions_width = reset_width + kHeaderPillGap +
-        save_width + kHeaderPillGap + track_width + kButtonGap + kRunWidth;
+        load_width + kHeaderPillGap + save_width + kHeaderPillGap +
+        track_width + kButtonGap + kRunWidth;
 
     ImGui::SetCursorScreenPos(
         ImVec2(right - header_actions_width, origin.y + 93.5F));
@@ -613,8 +616,25 @@ void DrawCarSetupScreen(App& app) {
         app.ShowToast("Setup reset to the last saved version.");
     }
     ImGui::SameLine(0.0F, kHeaderPillGap);
-    if (ui::Pill("##save", "SAVE SETUP", false)) {
-        app.SaveSetup();
+    {
+        std::vector<std::string> vehicle_names;
+        vehicle_names.reserve(app.saved_cars.size());
+        for (const apex::db::CarRow& car : app.saved_cars) {
+            vehicle_names.push_back(car.name);
+        }
+        std::string chosen;
+        if (LoadPickerPill(
+                "##load_vehicle",
+                "LOAD VEHICLE",
+                vehicle_names,
+                "No saved vehicles yet.",
+                &chosen)) {
+            app.LoadSavedCar(chosen);
+        }
+    }
+    ImGui::SameLine(0.0F, kHeaderPillGap);
+    if (ui::Pill("##save", "SAVE VEHICLE", false)) {
+        app.BeginSaveVehicle();
     }
 
     ImGui::SetCursorScreenPos(

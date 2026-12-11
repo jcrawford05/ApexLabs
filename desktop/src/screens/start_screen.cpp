@@ -257,21 +257,21 @@ void DrawStartScreen(App& app) {
     }
     ImGui::SetCursorScreenPos(ImVec2(hero_x, hero_y + 347.0F));
     if (MenuAction(
-            "##import",
-            "IMPORT SAVED",
-            "Continue from an existing configuration",
-            MenuIcon::Import,
-            false)) {
-        app.GoTo(Screen::ImportExport);
-    }
-    ImGui::SetCursorScreenPos(ImVec2(hero_x, hero_y + 429.0F));
-    if (MenuAction(
             "##compare",
             "COMPARISON TOOL",
             "Compare previous simulation runs side by side",
             MenuIcon::Swap,
             false)) {
         app.GoTo(Screen::Compare);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(hero_x, hero_y + 429.0F));
+    if (MenuAction(
+            "##import",
+            "IMPORT SAVED",
+            "Continue from an existing configuration",
+            MenuIcon::Import,
+            false)) {
+        app.GoTo(Screen::ImportExport);
     }
 
     const float footer_y = origin.y + height - 73.0F;

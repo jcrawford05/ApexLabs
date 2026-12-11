@@ -7,6 +7,7 @@
 #include "widgets.h"
 
 #include <string>
+#include <vector>
 
 namespace setup_ui {
 
@@ -53,5 +54,14 @@ void RunSimulationAction(App& app);
 
 // If a tip requested the Help screen, store the topic and navigate there.
 void ConsumeHelpRequest(App& app, bool open_help, const char* topic);
+
+// Header pill that opens a popup of saved names. Returns true and sets
+// `chosen` when the user picks an entry.
+bool LoadPickerPill(
+    const char* id,
+    const char* pill_label,
+    const std::vector<std::string>& names,
+    const char* empty_message,
+    std::string* chosen);
 
 }  // namespace setup_ui

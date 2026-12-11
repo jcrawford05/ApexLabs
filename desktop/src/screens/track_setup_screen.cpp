@@ -117,6 +117,27 @@ void CircuitPanel(App& app) {
         }
     }
     ui::Space(9.0F);
+    ui::SectionLabel(
+        "SAVED TRACK SETUPS",
+        "Full presets: circuit plus weather, surface, and simulation. Save Track Setup names a new preset.");
+    ui::Space(9.0F);
+    if (app.saved_track_setups.empty()) {
+        ui::Text(Face::PlexRegular, 10.0F, setup::kMuted, "No saved track setups yet.");
+    } else {
+        for (const apex::db::TrackSetupRow& setup : app.saved_track_setups) {
+            const bool selected = setup.name == app.loaded_track_setup_name;
+            const std::string id = "##tsetup" + std::to_string(setup.id);
+            if (ui::CategoryCard(
+                    id.c_str(),
+                    setup.name.c_str(),
+                    setup.course_name.c_str(),
+                    selected,
+                    ImGui::GetContentRegionAvail().x)) {
+                app.LoadTrackSetup(setup.name);
+            }
+        }
+    }
+    ui::Space(9.0F);
 
     BeginGroup("##trackstats");
     ui::SectionLabel("CIRCUIT PROFILE");
@@ -797,10 +818,13 @@ void DrawTrackSetupScreen(App& app) {
         ui::TextSize(Face::PlexSemiBold, 16.0F, back_label).x + 36.0F);
     const float reset_width =
         ui::TextSize(Face::PlexSemiBold, 10.0F, "RESET").x + 24.0F;
+    const float load_width =
+        ui::TextSize(Face::PlexSemiBold, 10.0F, "LOAD TRACK SETUP").x + 24.0F;
     const float save_width =
-        ui::TextSize(Face::PlexSemiBold, 10.0F, "SAVE SETUP").x + 24.0F;
+        ui::TextSize(Face::PlexSemiBold, 10.0F, "SAVE TRACK SETUP").x + 24.0F;
     const float header_actions_width = reset_width + kHeaderPillGap +
-        save_width + kHeaderPillGap + back_width + kButtonGap + kRunWidth;
+        load_width + kHeaderPillGap + save_width + kHeaderPillGap +
+        back_width + kButtonGap + kRunWidth;
 
     ImGui::SetCursorScreenPos(
         ImVec2(right - header_actions_width, origin.y + 93.5F));
@@ -812,8 +836,25 @@ void DrawTrackSetupScreen(App& app) {
         app.ShowToast("Setup reset to the last saved version.");
     }
     ImGui::SameLine(0.0F, kHeaderPillGap);
-    if (ui::Pill("##save", "SAVE SETUP", false)) {
-        app.SaveSetup();
+    {
+        std::vector<std::string> setup_names;
+        setup_names.reserve(app.saved_track_setups.size());
+        for (const apex::db::TrackSetupRow& setup : app.saved_track_setups) {
+            setup_names.push_back(setup.name);
+        }
+        std::string chosen;
+        if (LoadPickerPill(
+                "##load_track_setup",
+                "LOAD TRACK SETUP",
+                setup_names,
+                "No saved track setups yet.",
+                &chosen)) {
+            app.LoadTrackSetup(chosen);
+        }
+    }
+    ImGui::SameLine(0.0F, kHeaderPillGap);
+    if (ui::Pill("##save", "SAVE TRACK SETUP", false)) {
+        app.BeginSaveTrackSetup();
     }
 
     ImGui::SetCursorScreenPos(
