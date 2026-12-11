@@ -234,6 +234,7 @@ void DrawImportExportScreen(App& app) {
         std::string load_car, load_setup;
         std::string rename_car, rename_setup;
         std::string delete_car, delete_setup;
+        bool retain_pending_delete = false;
 
         enum class RowKind { Car, TrackSetup };
         auto row_item = [&](RowKind kind, const std::string& name, const std::string& detail, bool current,
@@ -262,6 +263,7 @@ void DrawImportExportScreen(App& app) {
             place(del_label);
             if (ui::Button("##del", del_label, arming ? ui::ButtonKind::Danger : ui::ButtonKind::Subtle, 12, 12,
                            6)) {
+                retain_pending_delete = true;
                 if (arming) {
                     if (kind == RowKind::Car) {
                         delete_car = name;
@@ -275,6 +277,8 @@ void DrawImportExportScreen(App& app) {
                     app.pending_delete_track_setup = name;
                     app.pending_delete_car.clear();
                 }
+            } else if (ImGui::IsItemHovered()) {
+                retain_pending_delete = true;
             }
             place("Rename");
             if (ui::Button("##ren", "Rename", ui::ButtonKind::Subtle, 12, 12, 6)) {
@@ -356,6 +360,10 @@ void DrawImportExportScreen(App& app) {
         }
         if (!delete_setup.empty()) {
             app.DeleteSavedTrackSetup(delete_setup);
+        }
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !retain_pending_delete) {
+            app.pending_delete_car.clear();
+            app.pending_delete_track_setup.clear();
         }
     }
     ui::EndCard();

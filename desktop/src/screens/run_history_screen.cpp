@@ -54,6 +54,7 @@ void DrawRunHistoryScreen(App& app) {
             ui::Text(Face::PlexRegular, 13, app::kMuted, "No saved runs yet.");
         }
         const int latest = app.history.empty() ? 0 : app.history.front().run_id;
+        bool retain_pending_delete = false;
         for (const RunSummary& r : app.history) {
             ImVec2 q = ImGui::GetCursorScreenPos();
             const float h = 40;
@@ -130,11 +131,14 @@ void DrawRunHistoryScreen(App& app) {
                     12,
                     12,
                     6)) {
+                retain_pending_delete = true;
                 if (arming) {
                     run_to_delete = r.run_id;
                 } else {
                     app.pending_delete_run = r.run_id;
                 }
+            } else if (ImGui::IsItemHovered()) {
+                retain_pending_delete = true;
             }
             place("Open");
             if (ui::Button("##open", "Open", ui::ButtonKind::Subtle, 12, 12, 6)) {
@@ -161,6 +165,7 @@ void DrawRunHistoryScreen(App& app) {
             if (run_to_open || run_to_delete) {
                 ImGui::PopID();
                 if (run_to_open) {
+                    app.pending_delete_run = 0;
                     app.OpenRun(run_to_open);
                 }
                 if (run_to_delete) {
@@ -172,6 +177,9 @@ void DrawRunHistoryScreen(App& app) {
             ImGui::PopID();
             ImGui::SetCursorScreenPos(ImVec2(q.x, q.y + h));
             ImGui::Dummy(ImVec2(w, 2));
+        }
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !retain_pending_delete) {
+            app.pending_delete_run = 0;
         }
     }
     ui::EndCard();
